@@ -45,7 +45,6 @@ import com.mennoxos.stash.data.ListQuery
 import com.mennoxos.stash.data.Performer
 import com.mennoxos.stash.data.Scope
 import com.mennoxos.stash.data.Sorts
-import com.mennoxos.stash.data.StatsEntity
 import com.mennoxos.stash.ui.components.ChipFlow
 import com.mennoxos.stash.ui.components.ErrorBox
 import com.mennoxos.stash.ui.components.Fmt
@@ -67,11 +66,9 @@ fun PerformerScreen(nav: Nav, id: String) {
     val scope = rememberCoroutineScope()
     var p by remember { mutableStateOf<Performer?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var stats by remember { mutableStateOf<StatsEntity?>(null) }
     var showFacts by remember { mutableStateOf(false) }
     LaunchedEffect(id) {
         runCatching { repo.performer(id) }.onSuccess { p = it; if (it == null) error = "Performer not found" }.onFailure { error = it.message }
-        if (StashApp.container.stats.available == true) stats = runCatching { StashApp.container.stats.entity("performer", id) }.getOrNull()
     }
     val perf = p
     MatteScaffold(perf?.name ?: "", onBack = { nav.back() }, actions = {
@@ -121,16 +118,6 @@ fun PerformerScreen(nav: Nav, id: String) {
                             if (perf.tags.isNotEmpty()) {
                                 Spacer(Modifier.height(10.dp))
                                 ChipFlow { perf.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
-                            }
-                            stats?.let { st ->
-                                Spacer(Modifier.height(12.dp))
-                                Text("Your stats", color = c.muted, style = MaterialTheme.typography.labelLarge)
-                                Spacer(Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    StatTile(Fmt.longDuration(st.overview.secs), "Watched", Modifier.weight(1f))
-                                    StatTile(st.overview.sessions.toString(), "Sessions", Modifier.weight(1f))
-                                    StatTile(st.rank.rank?.let { "#$it" } ?: "–", "Rank of ${st.rank.of}", Modifier.weight(1f))
-                                }
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(if (showFacts) "Hide details" else "Show details", color = c.accent, modifier = Modifier.clickable { showFacts = !showFacts }.padding(vertical = 6.dp))

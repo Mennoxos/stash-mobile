@@ -40,10 +40,8 @@ data class AppSettings(
     val preferDirect: Boolean = true,   // try the original file first, fall back to transcodes
     val seekSeconds: Int = 10,
     val trackActivity: Boolean = true,  // resume point and play count in Stash
-    val trackStats: Boolean = true,     // sessions to the Stash Stats plugin
-    val deviceName: String = "",
     // shorts
-    val shortsSource: String = "short", // short, portrait, tag, all, social, markers
+    val shortsSource: String = "short", // short, portrait, tag, all, markers
     val shortsMaxMinutes: Int = 3,
     val shortsTagIds: String = "",
     val shortsMuted: Boolean = false,
@@ -71,8 +69,6 @@ class Prefs(private val context: Context) {
         val preferDirect = booleanPreferencesKey("prefer_direct")
         val seekSeconds = intPreferencesKey("seek_seconds")
         val trackActivity = booleanPreferencesKey("track_activity")
-        val trackStats = booleanPreferencesKey("track_stats")
-        val deviceName = stringPreferencesKey("device_name")
         val shortsSource = stringPreferencesKey("shorts_source")
         val shortsMaxMinutes = intPreferencesKey("shorts_max_minutes")
         val shortsTagIds = stringPreferencesKey("shorts_tag_ids")
@@ -141,8 +137,6 @@ class Prefs(private val context: Context) {
             p[K.preferDirect] = s.preferDirect
             p[K.seekSeconds] = s.seekSeconds
             p[K.trackActivity] = s.trackActivity
-            p[K.trackStats] = s.trackStats
-            p[K.deviceName] = s.deviceName
             p[K.shortsSource] = s.shortsSource
             p[K.shortsMaxMinutes] = s.shortsMaxMinutes
             p[K.shortsTagIds] = s.shortsTagIds
@@ -171,8 +165,6 @@ class Prefs(private val context: Context) {
             preferDirect = this[K.preferDirect] ?: d.preferDirect,
             seekSeconds = this[K.seekSeconds] ?: d.seekSeconds,
             trackActivity = this[K.trackActivity] ?: d.trackActivity,
-            trackStats = this[K.trackStats] ?: d.trackStats,
-            deviceName = this[K.deviceName] ?: d.deviceName,
             shortsSource = this[K.shortsSource] ?: d.shortsSource,
             shortsMaxMinutes = this[K.shortsMaxMinutes] ?: d.shortsMaxMinutes,
             shortsTagIds = this[K.shortsTagIds] ?: d.shortsTagIds,

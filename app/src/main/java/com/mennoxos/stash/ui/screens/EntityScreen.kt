@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mennoxos.stash.StashApp
 import com.mennoxos.stash.data.Scope
-import com.mennoxos.stash.data.StatsEntity
 import com.mennoxos.stash.data.TagRef
 import com.mennoxos.stash.ui.components.ChipFlow
 import com.mennoxos.stash.ui.components.ErrorBox
@@ -72,7 +71,6 @@ fun EntityScreen(nav: Nav, kind: String, id: String) {
     val scope = rememberCoroutineScope()
     var h by remember { mutableStateOf<EntityHeader?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var stats by remember { mutableStateOf<StatsEntity?>(null) }
     LaunchedEffect(kind, id) {
         try {
             h = when (kind) {
@@ -92,7 +90,6 @@ fun EntityScreen(nav: Nav, kind: String, id: String) {
                 }
             } ?: run { error = "Not found"; null }
         } catch (e: Exception) { error = e.message }
-        if (StashApp.container.stats.available == true) stats = runCatching { StashApp.container.stats.entity(kind, id) }.getOrNull()
     }
     val head = h
     MatteScaffold(head?.name ?: "", onBack = { nav.back() }, actions = {
@@ -145,14 +142,6 @@ fun EntityScreen(nav: Nav, kind: String, id: String) {
                                 if (head.tags.isNotEmpty()) {
                                     Spacer(Modifier.height(10.dp))
                                     ChipFlow { head.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
-                                }
-                                stats?.let { st ->
-                                    Spacer(Modifier.height(12.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        StatTile(Fmt.longDuration(st.overview.secs), "You watched", Modifier.weight(1f))
-                                        StatTile(st.overview.sessions.toString(), "Sessions", Modifier.weight(1f))
-                                        StatTile(st.rank.rank?.let { "#$it" } ?: "–", "Rank of ${st.rank.of}", Modifier.weight(1f))
-                                    }
                                 }
                                 Spacer(Modifier.height(4.dp))
                             }

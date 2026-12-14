@@ -105,7 +105,7 @@ data class ShortItem(val key: String, val scene: Scene, val start: Double = 0.0,
 
 private val SOURCES = listOf(
     "short" to "Short clips", "portrait" to "Vertical", "all" to "Everything", "markers" to "Markers",
-    "unwatched" to "Not seen", "favorites" to "Favourites", "tag" to "Tags", "social" to "Social",
+    "unwatched" to "Not seen", "favorites" to "Favourites", "tag" to "Tags",
 )
 
 class ShortsViewModel(app: Application) : AndroidViewModel(app) {
@@ -167,15 +167,6 @@ class ShortsViewModel(app: Application) : AndroidViewModel(app) {
                         p.items.mapNotNull { m ->
                             val s = scenes[m.scene?.id] ?: return@mapNotNull null
                             ShortItem("m" + m.id, s, m.seconds, m.title.ifBlank { m.primary_tag?.name }, m.end_seconds ?: (m.seconds + 30))
-                        }
-                    }
-                    !scope.isSet && settings.shortsSource == "social" -> {
-                        if (next > 1) { total = 0; emptyList() } else {
-                            val feed = c.social.load()
-                            val ids = feed?.posts?.flatMap { p -> p.media.filter { it.kind == "scene" }.map { it.id } }?.distinct().orEmpty()
-                            total = ids.size
-                            val captions = feed?.posts?.flatMap { p -> p.media.filter { it.kind == "scene" }.map { it.id to (feed.account(p.author).handle) } }?.toMap().orEmpty()
-                            c.repo.scenesByIds(ids).map { ShortItem("s" + it.id, it, label = captions[it.id]?.let { h -> "@$h" }) }
                         }
                     }
                     else -> {

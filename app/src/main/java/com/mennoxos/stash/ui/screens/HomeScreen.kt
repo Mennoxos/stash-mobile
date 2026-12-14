@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shuffle
@@ -45,7 +44,6 @@ import com.mennoxos.stash.data.Performer
 import com.mennoxos.stash.data.Scene
 import com.mennoxos.stash.data.Scope
 import com.mennoxos.stash.data.Sorts
-import com.mennoxos.stash.data.StatsOverview
 import com.mennoxos.stash.ui.components.ErrorBox
 import com.mennoxos.stash.ui.components.Fmt
 import com.mennoxos.stash.ui.components.LoadingBox
@@ -64,7 +62,6 @@ data class HomeState(
     val loading: Boolean = true,
     val error: String? = null,
     val stats: LibraryStats? = null,
-    val week: StatsOverview? = null,
     val continueWatching: List<Scene> = emptyList(),
     val recentlyAdded: List<Scene> = emptyList(),
     val recentlyPlayed: List<Scene> = emptyList(),
@@ -93,13 +90,10 @@ class HomeViewModel : ViewModel() {
                 val rated = async { r.findScenes(ListQuery(sort = Sorts.randomKey(), minRating = 4), 1, 15).items }
                 val unwatched = async { r.findScenes(ListQuery(sort = Sorts.randomKey(), unwatched = true), 1, 15).items }
                 val favs = async { r.findPerformers(ListQuery(sort = Sorts.randomKey(), favoritesOnly = true), 1, 20).items }
-                val week = async {
-                    if (c.stats.available == true || c.stats.detect()) runCatching { c.stats.dashboard(7).overview }.getOrNull() else null
-                }
                 state.value = HomeState(
                     loading = false, stats = stats.await(), continueWatching = cont.await(), recentlyAdded = added.await(),
                     recentlyPlayed = played.await(), random = random.await(), topRated = rated.await(), unwatched = unwatched.await(),
-                    favorites = favs.await(), week = week.await(),
+                    favorites = favs.await(),
                 )
             } catch (e: Exception) {
                 state.value = state.value.copy(loading = false, error = e.message ?: "Couldn't load")
@@ -146,24 +140,6 @@ fun HomeScreen(nav: Nav) {
                                 item { StatTile(Fmt.size(st.scenes_size), "Size", Modifier.width(110.dp)) }
                                 item { StatTile(Fmt.count(st.total_play_count), "Plays", Modifier.width(110.dp)) }
                                 item { StatTile(Fmt.count(st.image_count), "Images", Modifier.width(110.dp)) }
-                            }
-                        }
-                    }
-                    s.week?.let { w ->
-                        item {
-                            MatteCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), onClick = { nav.stats() }) {
-                                Row(Modifier.padding(14.dp)) {
-                                    Icon(Icons.Outlined.Insights, null, tint = c.accent)
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Your week", color = c.textStrong, style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            "${Fmt.longDuration(w.secs)} watched · ${w.sessions} sessions · ${w.scenes} scenes" +
-                                                if (w.streak.current > 1) " · ${w.streak.current} day streak" else "",
-                                            color = c.muted, style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                }
                             }
                         }
                     }

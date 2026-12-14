@@ -8,10 +8,8 @@ import coil.memory.MemoryCache
 import com.mennoxos.stash.data.AppSettings
 import com.mennoxos.stash.data.Prefs
 import com.mennoxos.stash.data.ServerConfig
-import com.mennoxos.stash.data.SocialRepository
 import com.mennoxos.stash.data.StashClient
 import com.mennoxos.stash.data.StashRepository
-import com.mennoxos.stash.data.StatsRepository
 import com.mennoxos.stash.player.PlaybackReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,9 +33,7 @@ class AppContainer(app: Application) {
     val prefs = Prefs(app)
     val client = StashClient()
     val repo = StashRepository(client)
-    val stats = StatsRepository(repo)
-    val social = SocialRepository(repo)
-    val reporter = PlaybackReporter(repo, stats, scope)
+    val reporter = PlaybackReporter(repo, scope)
 
     /** Matte Stash settings saved on the server, used when "Follow Matte Stash" is on. */
     val matteServer = MutableStateFlow<JsonObject?>(null)
@@ -58,7 +54,6 @@ class AppContainer(app: Application) {
     fun refreshServerPlugins() {
         scope.launch {
             runCatching { matteServer.value = repo.pluginConfig("matte-stash") }
-            runCatching { stats.detect() }
         }
     }
 }

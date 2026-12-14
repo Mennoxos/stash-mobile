@@ -90,10 +90,6 @@ class ScreensTest {
         settle(2000)
         shot("05-shorts")
 
-        tab("Social")
-        waitText("Golden hour")
-        shot("06-social")
-
         tab("Library")
         shot("07-library")
         rule.onNodeWithText("Performers").click()
@@ -103,11 +99,6 @@ class ScreensTest {
         waitText("Shorts")
         shot("09-performer")
         rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
-        rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
-
-        rule.onNodeWithText("Stats").click()
-        waitText("Time watched")
-        shot("10-stats")
         rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
 
         rule.onNodeWithText("Settings").click()

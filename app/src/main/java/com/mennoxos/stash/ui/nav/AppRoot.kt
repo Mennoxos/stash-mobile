@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Swipe
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Swipe
@@ -54,8 +52,6 @@ import com.mennoxos.stash.ui.screens.ScenesScreen
 import com.mennoxos.stash.ui.screens.SearchScreen
 import com.mennoxos.stash.ui.screens.SettingsScreen
 import com.mennoxos.stash.ui.screens.ShortsScreen
-import com.mennoxos.stash.ui.screens.SocialScreen
-import com.mennoxos.stash.ui.screens.StatsScreen
 import com.mennoxos.stash.ui.theme.Matte
 
 /** Navigation for every screen. Screens get a [Nav] instead of the controller, so routes live here. */
@@ -72,10 +68,8 @@ class Nav(private val c: NavHostController) {
     fun scenes(scope: Scope) = c.navigate("scenes?kind=${e(scope.kind)}&id=${e(scope.id)}&name=${e(scope.name)}")
     fun shorts(scope: Scope) = c.navigate("shortsfor?kind=${e(scope.kind)}&id=${e(scope.id)}&name=${e(scope.name)}")
     fun images(startIndex: Int) = c.navigate("viewer/$startIndex")
-    fun stats() = c.navigate("stats")
     fun settings() = c.navigate("settings")
     fun search() = c.navigate("search")
-    fun social() = c.navigate("social")
     fun tab(route: String) = c.navigate(route) {
         popUpTo(c.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
@@ -89,7 +83,6 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector, val 
     Home("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
     Scenes("scenes_tab", "Scenes", Icons.Outlined.PlayCircle, Icons.Filled.PlayCircle),
     Shorts("shorts", "Shorts", Icons.Outlined.Swipe, Icons.Filled.Swipe),
-    Social("social_tab", "Social", Icons.Outlined.Forum, Icons.Filled.Forum),
     Library("library", "Library", Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
 }
 
@@ -146,7 +139,6 @@ fun AppRoot(activity: MainActivity) {
             composable(Tab.Home.route) { HomeScreen(nav) }
             composable(Tab.Scenes.route) { ScenesScreen(nav, Scope(), isTab = true) }
             composable(Tab.Shorts.route) { ShortsScreen(nav, Scope(), isTab = true) }
-            composable(Tab.Social.route) { SocialScreen(nav, isTab = true) }
             composable(Tab.Library.route) { LibraryScreen(nav) }
             composable("scene/{id}?t={t}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("t") { type = NavType.StringType; nullable = true; defaultValue = null })) {
                 SceneScreen(nav, activity, it.arguments?.getString("id")!!, it.arguments?.getString("t")?.toDoubleOrNull())
@@ -164,10 +156,8 @@ fun AppRoot(activity: MainActivity) {
                 ShortsScreen(nav, Scope(a.getString("kind")!!, a.getString("id")!!, a.getString("name")!!), isTab = false)
             }
             composable("viewer/{start}") { ImageViewerScreen(nav, it.arguments?.getString("start")?.toIntOrNull() ?: 0) }
-            composable("stats") { StatsScreen(nav) }
             composable("settings") { SettingsScreen(nav) }
             composable("search") { SearchScreen(nav) }
-            composable("social") { SocialScreen(nav, isTab = false) }
         }
     }
 }

@@ -75,7 +75,6 @@ import com.mennoxos.stash.data.Marker
 import com.mennoxos.stash.data.Scene
 import com.mennoxos.stash.data.Scope
 import com.mennoxos.stash.data.Sorts
-import com.mennoxos.stash.data.StatsEntity
 import com.mennoxos.stash.data.Tag
 import com.mennoxos.stash.player.SpriteSheet
 import com.mennoxos.stash.player.Sprites
@@ -104,7 +103,6 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
     val scene = MutableStateFlow<Scene?>(null)
     val error = MutableStateFlow<String?>(null)
     val sprites = MutableStateFlow<SpriteSheet?>(null)
-    val myStats = MutableStateFlow<StatsEntity?>(null)
     val related = MutableStateFlow<List<Scene>>(emptyList())
     val player = StashPlayer(app, source = "player")
     private var loadedId: String? = null
@@ -121,7 +119,6 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
                 val start = startAt ?: if (settings.resumePlayback) (s.resume_time ?: 0.0).let { if (s.duration > 0 && it > s.duration - 5) 0.0 else it } else 0.0
                 player.load(s, start, play = settings.autoplay, preferDirect = settings.preferDirect)
                 launch { sprites.value = Sprites.load(s.paths.vtt, s.paths.sprite) }
-                launch { if (c.stats.available == true) myStats.value = runCatching { c.stats.entity("scene", s.id) }.getOrNull() }
                 launch {
                     val p = s.performers.firstOrNull()
                     val scope = when {
@@ -254,7 +251,6 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
 @Composable
 private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
     val c = Matte.colors
-    val myStats by vm.myStats.collectAsStateWithLifecycle()
     val related by vm.related.collectAsStateWithLifecycle()
     var markerDialog by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
@@ -312,16 +308,6 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(s.scene_markers.sortedBy { it.seconds }, key = { it.id }) { m -> MarkerChip(m) { vm.player.seekTo((m.seconds * 1000).toLong()); vm.player.exo.play() } }
-                }
-            }
-        }
-        myStats?.let { st ->
-            item {
-                SectionHeader("Your stats")
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.mennoxos.stash.ui.components.StatTile(st.overview.plays.coerceAtLeast(st.overview.sessions).toString() + "×", "Watched", Modifier.weight(1f))
-                    com.mennoxos.stash.ui.components.StatTile(Fmt.longDuration(st.overview.secs), "Total time", Modifier.weight(1f))
-                    com.mennoxos.stash.ui.components.StatTile(st.overview.avg_coverage?.let { "${(it * 100).toInt()}%" } ?: "–", "Avg watched", Modifier.weight(1f))
                 }
             }
         }

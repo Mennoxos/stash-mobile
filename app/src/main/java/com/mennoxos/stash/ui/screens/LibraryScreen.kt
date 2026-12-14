@@ -16,9 +16,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Collections
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
@@ -44,7 +42,6 @@ private data class Entry(val label: String, val icon: ImageVector, val sub: Stri
 
 @Composable
 fun LibraryScreen(nav: Nav) {
-    val statsOn = StashApp.container.stats.available == true
     val browse = listOf(
         Entry("Performers", Icons.Outlined.Person) { nav.list("performers") },
         Entry("Studios", Icons.Outlined.Videocam) { nav.list("studios") },
@@ -56,8 +53,6 @@ fun LibraryScreen(nav: Nav) {
         Entry("Search", Icons.Outlined.Search) { nav.search() },
     )
     val plugins = listOf(
-        Entry("Stats", Icons.Outlined.Insights, if (statsOn) "Stash Stats" else "Needs the Stash Stats plugin") { nav.stats() },
-        Entry("Social", Icons.Outlined.Forum, "Stash Social feed") { nav.social() },
         Entry("Settings", Icons.Outlined.Settings, "Matte look, player, shorts") { nav.settings() },
     )
     MatteScaffold("Library") { pad ->

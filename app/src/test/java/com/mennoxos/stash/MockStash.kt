@@ -23,7 +23,7 @@ import javax.imageio.ImageIO
 
 /**
  * A fake Stash server for screenshot tests: answers the app's GraphQL queries with generated
- * scenes, performers, studios, tags and the three plugins (Matte, Stats, Social), and serves
+ * scenes, performers, studios, tags and the Matte plugin, and serves
  * gradient images like the Matte README screenshots.
  */
 class MockStash {
@@ -93,68 +93,6 @@ class MockStash {
 
     private fun page(field: String, items: List<JsonObject>) = buildJsonObject { put("count", items.size * 3); put(field, JsonArray(items)) }
 
-    private val socialStore: String by lazy {
-        val now = System.currentTimeMillis()
-        val db = buildJsonObject {
-            put("v", 3)
-            putJsonObject("me") { put("name", "Mika"); put("handle", "mika"); put("avatar", "") }
-            putJsonObject("cast") {
-                for (k in 0..3) putJsonObject("${k + 1}") { put("id", "${k + 1}"); put("name", performerNames[k]); put("handle", performerNames[k].lowercase().replace(" ", "")); put("image", "http://localhost:9999/performer/${k + 1}/image"); put("verified", k == 0) }
-            }
-            putJsonArray("posts") {
-                for (k in 0..5) add(buildJsonObject {
-                    put("id", "p$k"); put("author", "${k % 4 + 1}"); put("caption", listOf("Golden hour again #sunset @mika", "New clip up", "Rooftop nights #city", "Behind the scenes", "Beach day #summer", "Late again")[k])
-                    put("ts", now - k * 3_600_000L * 5)
-                    putJsonArray("media") { add(buildJsonObject { put("k", "scene"); put("id", "${k + 1}"); put("title", titles[k]); put("thumb", "http://localhost:9999/scene/${k + 1}/screenshot") }) }
-                    putJsonObject("likes") { put("2", true); if (k % 2 == 0) put("me", true) }
-                    putJsonArray("comments") { add(buildJsonObject { put("id", "c$k"); put("author", "me"); put("text", "love this"); put("ts", now - 60_000) }) }
-                })
-            }
-            putJsonArray("stories") {
-                for (k in 0..2) add(buildJsonObject { put("id", "s$k"); put("author", "${k + 1}"); put("kind", "text"); put("text", "Story $k"); put("bg", "#3a4a5a"); put("ts", now - 3_600_000) })
-            }
-        }
-        buildJsonObject { put("active", "main"); putJsonObject("slots") { putJsonObject("main") { put("name", "Main save"); put("updated", now); put("db", db) } } }.toString()
-    }
-
-    private fun statsRow(id: String, name: String, secs: Double, image: String) = buildJsonObject {
-        put("id", id); put("name", name); put("image", image); put("sessions", (secs / 300).toInt() + 1); put("secs", secs); put("items", 3); put("days", 2); put("marks", 1)
-    }
-
-    private fun statsOverview(scale: Double) = buildJsonObject {
-        put("sessions", (42 * scale).toInt()); put("plays", (50 * scale).toInt()); put("secs", 3600 * 9.5 * scale); put("items", 30); put("scenes", (28 * scale).toInt()); put("images", 12)
-        put("days", 18); put("completed", 20); put("avg_coverage", 0.64); put("avg_scene_secs", 610.0); put("marks", (9 * scale).toInt())
-        putJsonObject("streak") { put("current", 4); put("longest", 11) }
-    }
-
-    private fun pluginOp(args: JsonObject): JsonObject? {
-        val op = args["op"]?.jsonPrimitive?.content
-        if (op == "record") return buildJsonObject { put("events", 1) }
-        if (op != "query") return null
-        return when (args["q"]?.jsonPrimitive?.content) {
-            "batch" -> buildJsonObject {
-                putJsonObject("compare") { put("current", statsOverview(1.0)); put("previous", statsOverview(0.8)) }
-                putJsonArray("series") { for (d in 1..30) add(buildJsonObject { put("k", "2026-11-%02d".format(d)); put("sessions", d % 5); put("secs", ((d * 37) % 11) * 600.0) }) }
-                putJsonArray("grid") { for (d in 0..6) for (h in 0..23) if ((d + h) % 3 != 0 && h > 7) add(buildJsonObject { put("dow", d); put("hour", h); put("sessions", 1); put("secs", ((d * 7 + h * 3) % 13) * 300.0) }) }
-                putJsonObject("performers") { put("rows", JsonArray((0..5).map { statsRow("${it + 1}", performerNames[it], 9000.0 - it * 1200, "/performer/${it + 1}/image") })) }
-                putJsonObject("scenes") { put("rows", JsonArray((0..5).map { statsRow("${it + 1}", titles[it], 5000.0 - it * 600, "/scene/${it + 1}/screenshot") })) }
-                putJsonObject("tags") { put("rows", JsonArray((0..4).map { statsRow("${it + 1}", tagNames[it], 7000.0 - it * 1300, "") })) }
-                putJsonObject("studios") { put("rows", JsonArray((0..3).map { statsRow("${it + 1}", studioNames[it], 6000.0 - it * 1400, "") })) }
-                putJsonObject("history") {
-                    put("rows", buildJsonArray {
-                        for (k in 0..5) add(buildJsonObject {
-                            put("id", "e$k"); put("kind", "scene"); put("item", "${k + 1}"); put("start", System.currentTimeMillis() - k * 7_200_000L); put("secs", 300.0 + k * 50)
-                            put("plays", if (k == 1) 3 else 1); put("coverage", 0.5 + k * 0.08); put("device", "Android · Pixel 9"); put("title", titles[k]); put("image", "/scene/${k + 1}/screenshot")
-                        })
-                    })
-                }
-            }
-            "entity" -> buildJsonObject { put("overview", statsOverview(0.3)); putJsonObject("rank") { put("rank", 2); put("of", 41) }; putJsonArray("series") {} }
-            "summary" -> buildJsonObject { }
-            else -> buildJsonObject { }
-        }
-    }
-
     private fun graphql(body: JsonObject): JsonObject {
         val q = body["query"]?.jsonPrimitive?.content.orEmpty()
         val vars = body["variables"] as? JsonObject ?: JsonObject(emptyMap())
@@ -166,12 +104,11 @@ class MockStash {
                 put("performer_count", 316); put("studio_count", 41); put("group_count", 12); put("tag_count", 288); put("total_o_count", 96); put("total_play_count", 2210); put("scenes_played", 640)
             }
             if ("plugins {" in q && "configuration" !in q) putJsonArray("plugins") {
-                listOf("matte-stash", "stash-stats", "stash-social").forEach { add(buildJsonObject { put("id", it); put("name", it); put("enabled", true) }) }
+                listOf("matte-stash").forEach { add(buildJsonObject { put("id", it); put("name", it); put("enabled", true) }) }
             }
             if ("configuration { plugins }" in q) putJsonObject("configuration") {
                 putJsonObject("plugins") {
                     putJsonObject("matte-stash") { put("accent", "steel") }
-                    putJsonObject("stash-social") { put("store", socialStore) }
                 }
             }
             if ("findScenes(" in q) {
@@ -187,7 +124,6 @@ class MockStash {
             if ("findGroups(" in q) put("findGroups", page("groups", listOf()))
             if ("findImages(" in q) put("findImages", page("images", listOf()))
             if ("findSceneMarkers(" in q) put("findSceneMarkers", page("scene_markers", listOf()))
-            if ("runPluginOperation" in q) put("runPluginOperation", pluginOp(vars["a"]?.jsonObject ?: JsonObject(emptyMap())) ?: JsonObject(emptyMap()))
             if ("sceneSaveActivity" in q) put("sceneSaveActivity", true)
         }
         return buildJsonObject { put("data", data) }

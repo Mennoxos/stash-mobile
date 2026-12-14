@@ -63,8 +63,7 @@ fun SettingsScreen(nav: Nav) {
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
             Section("Server")
             Text(server?.url ?: "", color = c.text)
-            Text(listOfNotNull(version.takeIf { it.isNotEmpty() }?.let { "Stash $it" }, if (container.stats.available == true) "Stash Stats found" else null,
-                if (matte != null) "Matte Stash found" else null).joinToString(" · "), color = c.muted, style = MaterialTheme.typography.bodySmall)
+            Text(listOfNotNull(version.takeIf { it.isNotEmpty() }?.let { "Stash $it" }, if (matte != null) "Matte Stash found" else null).joinToString(" · "), color = c.muted, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { container.scope.launch { container.prefs.logout() }; nav.loggedOut() }) { Text("Change server") }
 
@@ -107,10 +106,6 @@ fun SettingsScreen(nav: Nav) {
 
             Section("Tracking")
             Toggle("Save resume point and play count in Stash", s.trackActivity) { v -> set { it.copy(trackActivity = v) } }
-            Toggle("Record sessions for Stash Stats", s.trackStats, if (container.stats.available == true) "Plugin found on the server" else "Plugin not found; nothing is sent") { v -> set { it.copy(trackStats = v) } }
-            var device by remember(s.deviceName) { mutableStateOf(s.deviceName) }
-            OutlinedTextField(device, { device = it; set { st -> st.copy(deviceName = it) } }, label = { Text("Device name in Stats") }, placeholder = { Text("Android · your phone model") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(40.dp))
         }
     }
