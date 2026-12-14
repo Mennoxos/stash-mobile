@@ -41,12 +41,19 @@ data class AppSettings(
     val holdSpeed: Float = 2f,          // speed while holding the video
     val haptics: Boolean = true,
     // shorts
-    val shortsSource: String = "short", // short, portrait, tag, all, markers
+    val shortsSource: String = "short", // short, portrait, tag, all, markers, redgifs
     val shortsMaxMinutes: Int = 3,
     val shortsTagIds: String = "",
     val shortsMuted: Boolean = false,
     val shortsSort: String = "random",
     val shortsLoop: Boolean = true,
+    // RedGifs in shorts (shortsSource = "redgifs")
+    val redgifsFeed: String = "trending", // trending, top7, top28, latest, following, saved, search, creator
+    val redgifsQuery: String = "",
+    val redgifsCreator: String = "",
+    val redgifsFollowing: String = "",    // comma-separated creator names
+    val redgifsSaved: String = "",        // comma-separated gif ids, newest first
+    val redgifsHd: Boolean = false,       // stream HD in the feed (downloads are always HD)
 )
 
 class Prefs(private val context: Context) {
@@ -78,6 +85,12 @@ class Prefs(private val context: Context) {
         val shortsSort = stringPreferencesKey("shorts_sort")
         val shortsLoop = booleanPreferencesKey("shorts_loop")
         val recentSearches = stringPreferencesKey("recent_searches")
+        val redgifsFeed = stringPreferencesKey("redgifs_feed")
+        val redgifsQuery = stringPreferencesKey("redgifs_query")
+        val redgifsCreator = stringPreferencesKey("redgifs_creator")
+        val redgifsFollowing = stringPreferencesKey("redgifs_following")
+        val redgifsSaved = stringPreferencesKey("redgifs_saved")
+        val redgifsHd = booleanPreferencesKey("redgifs_hd")
     }
 
     val server: Flow<ServerConfig> = context.dataStore.data.map {
@@ -147,6 +160,12 @@ class Prefs(private val context: Context) {
             p[K.shortsMuted] = s.shortsMuted
             p[K.shortsSort] = s.shortsSort
             p[K.shortsLoop] = s.shortsLoop
+            p[K.redgifsFeed] = s.redgifsFeed
+            p[K.redgifsQuery] = s.redgifsQuery
+            p[K.redgifsCreator] = s.redgifsCreator
+            p[K.redgifsFollowing] = s.redgifsFollowing
+            p[K.redgifsSaved] = s.redgifsSaved
+            p[K.redgifsHd] = s.redgifsHd
         }
     }
 
@@ -177,6 +196,12 @@ class Prefs(private val context: Context) {
             shortsMuted = this[K.shortsMuted] ?: d.shortsMuted,
             shortsSort = this[K.shortsSort] ?: d.shortsSort,
             shortsLoop = this[K.shortsLoop] ?: d.shortsLoop,
+            redgifsFeed = this[K.redgifsFeed] ?: d.redgifsFeed,
+            redgifsQuery = this[K.redgifsQuery] ?: d.redgifsQuery,
+            redgifsCreator = this[K.redgifsCreator] ?: d.redgifsCreator,
+            redgifsFollowing = this[K.redgifsFollowing] ?: d.redgifsFollowing,
+            redgifsSaved = this[K.redgifsSaved] ?: d.redgifsSaved,
+            redgifsHd = this[K.redgifsHd] ?: d.redgifsHd,
         )
     }
 }

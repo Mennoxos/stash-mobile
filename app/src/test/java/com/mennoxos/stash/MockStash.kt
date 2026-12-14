@@ -129,6 +129,31 @@ class MockStash {
         return buildJsonObject { put("data", data) }
     }
 
+    val redgifsCalls = mutableListOf<String>()
+    private val creators = listOf("sunsetclips", "harborlights", "neonrain", "slowfade")
+    private val rgTags = listOf("Outdoor", "Vertical", "Dance", "Beach", "Night", "Studio", "Golden Hour")
+
+    fun gif(i: Int) = buildJsonObject {
+        put("id", "mockgif$i"); put("createDate", 1_765_000_000L - i * 3600); put("hasAudio", i % 3 != 2)
+        put("width", 1080); put("height", 1920); put("likes", 1200 + i * 97); put("views", 54_000 + i * 1000); put("duration", 9.0 + i % 20)
+        put("userName", creators[i % creators.size]); put("verified", i % 2 == 0); put("type", 1)
+        putJsonArray("tags") { (0 until 4).forEach { k -> add(JsonPrimitive(rgTags[(i + k) % rgTags.size])) } }
+        putJsonObject("urls") { put("sd", url("/rgmedia/$i/sd.mp4")); put("hd", url("/rgmedia/$i/hd.mp4")); put("poster", url("/rgposter/$i/poster.jpg")) }
+    }
+
+    private fun redgifs(request: RecordedRequest): MockResponse {
+        val path = request.path.orEmpty().removePrefix("/rg")
+        redgifsCalls += path
+        val json = { o: JsonObject -> MockResponse().setHeader("Content-Type", "application/json").setBody(o.toString()) }
+        if (path.startsWith("/v2/auth/temporary")) return json(buildJsonObject { put("token", "mock-token") })
+        if (request.getHeader("Authorization") != "Bearer mock-token") return MockResponse().setResponseCode(401)
+        val page = Regex("page=(\\d+)").find(path)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        return json(buildJsonObject {
+            put("page", page); put("pages", 3); put("total", 60)
+            putJsonArray("gifs") { (0 until 20).forEach { add(gif((page - 1) * 20 + it)) } }
+        })
+    }
+
     private val palette = listOf(Color(0x8a3b3b), Color(0x2f6f5a), Color(0x9a8a3a), Color(0x4a4d63), Color(0x9a5a3a), Color(0x2e4a6a), Color(0x5a3a6a), Color(0x2f6f6f))
 
     private fun png(seed: Int, w: Int, h: Int): ByteArray {
@@ -149,10 +174,12 @@ class MockStash {
                     val body = kotlinx.serialization.json.Json.parseToJsonElement(request.body.readUtf8()).jsonObject
                     return MockResponse().setHeader("Content-Type", "application/json").setBody(graphql(body).toString())
                 }
+                if (path.startsWith("/rg/")) return redgifs(request)
                 if (path.contains("/stream") || path.contains("/vtt")) return MockResponse().setResponseCode(404)
                 val seed = Regex("/(\\d+)/").find(path)?.groupValues?.get(1)?.toIntOrNull() ?: path.hashCode()
-                val portrait = path.startsWith("/performer")
-                val bytes = png(seed, if (portrait) 200 else 320, if (portrait) 300 else 180)
+                if (path.startsWith("/rgmedia")) return MockResponse().setResponseCode(404)
+                val portrait = path.startsWith("/performer") || path.startsWith("/rgposter")
+                val bytes = if (path.startsWith("/rgposter")) png(seed, 180, 320) else png(seed, if (portrait) 200 else 320, if (portrait) 300 else 180)
                 return MockResponse().setHeader("Content-Type", "image/png").setBody(Buffer().write(bytes))
             }
         }

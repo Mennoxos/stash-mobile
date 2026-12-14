@@ -59,6 +59,7 @@ class StashClient {
         .readTimeout(60, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .addInterceptor(authInterceptor)
+        .addInterceptor(com.mennoxos.stash.redgifs.RedGifsClient.userAgentInterceptor)
         .build()
 
     /** Turns a server path or an absolute URL from Stash into a URL on the configured server. */

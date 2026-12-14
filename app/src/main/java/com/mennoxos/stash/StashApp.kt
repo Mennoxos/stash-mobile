@@ -10,7 +10,9 @@ import com.mennoxos.stash.data.Prefs
 import com.mennoxos.stash.data.ServerConfig
 import com.mennoxos.stash.data.StashClient
 import com.mennoxos.stash.data.StashRepository
+import com.mennoxos.stash.downloads.Downloads
 import com.mennoxos.stash.player.PlaybackReporter
+import com.mennoxos.stash.redgifs.RedGifsClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +27,8 @@ class AppContainer(app: Application) {
     val prefs = Prefs(app)
     val client = StashClient()
     val repo = StashRepository(client)
+    val redgifs = RedGifsClient(client.http)
+    val downloads = Downloads(app, client, redgifs)
     val reporter = PlaybackReporter(repo, scope)
 
     /** The saved server; the client is configured before a value is published, so screens never race it. */

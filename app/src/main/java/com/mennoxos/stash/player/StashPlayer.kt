@@ -66,6 +66,11 @@ class StashPlayer(context: Context, private val source: String = "player") {
     private var networkRetries = 0
     var reportPlayback = true
 
+    /** For plain clips (not Stash scenes): known length, and a way to get fresh links once they expire. */
+    private var clipDurationSec = 0.0
+    private var refresher: (suspend () -> List<StreamChoice>)? = null
+    private var refreshed = false
+
     /** Free-form label owners use to know what is loaded (the shorts feed stores its item key). */
     var tag: String? = null
 
@@ -102,6 +107,9 @@ class StashPlayer(context: Context, private val source: String = "player") {
     fun load(scene: Scene, startSec: Double = 0.0, play: Boolean = true, preferDirect: Boolean = true) {
         if (reportPlayback) StashApp.container.reporter.stop()
         this.scene = scene
+        clipId = null
+        clipDurationSec = 0.0
+        refresher = null
         val client = StashApp.container.client
         choices = StreamPicker.choices(scene, preferDirect) { client.resolve(it) }
         choiceIndex = 0
@@ -116,9 +124,37 @@ class StashPlayer(context: Context, private val source: String = "player") {
         startTicker()
     }
 
+    /**
+     * Loads a plain clip that isn't a Stash scene (e.g. RedGifs): [streams] in order of preference.
+     * When every stream fails (links expired, or the phone changed network), [refresh] is asked once
+     * for new links and playback resumes where it stopped. Never reported to Stash.
+     */
+    fun loadClip(id: String, streams: List<StreamChoice>, durationSec: Double = 0.0, play: Boolean = true, refresh: (suspend () -> List<StreamChoice>)? = null) {
+        if (reportPlayback && scene != null) StashApp.container.reporter.stop()
+        scene = null
+        clipId = id
+        clipDurationSec = durationSec
+        refresher = refresh
+        refreshed = false
+        choices = streams
+        choiceIndex = 0
+        networkRetries = 0
+        _state.value = PlayerUiState()
+        if (choices.isEmpty()) {
+            _state.value = PlayerUiState(error = "This clip has no video")
+            return
+        }
+        prepareCurrent(0, play)
+        startTicker()
+    }
+
+    /** Id of the clip loaded with [loadClip], or null for a Stash scene. */
+    var clipId: String? = null
+        private set
+
     private fun prepareCurrent(positionMs: Long, play: Boolean) {
         val c = choices[choiceIndex]
-        val item = MediaItem.Builder().setUri(c.url).setMediaId(scene?.id ?: "").apply { c.mime?.let { setMimeType(it) } }.build()
+        val item = MediaItem.Builder().setUri(c.url).setMediaId(scene?.id ?: clipId ?: "").apply { c.mime?.let { setMimeType(it) } }.build()
         exo.setMediaItem(item, positionMs.coerceAtLeast(0))
         exo.prepare()
         exo.playWhenReady = play
@@ -142,13 +178,29 @@ class StashPlayer(context: Context, private val source: String = "player") {
             networkRetries = 0
             Log.i(TAG, "falling back to ${choices[choiceIndex].label}")
             prepareCurrent(pos, true)
+        } else if (refresher != null && !refreshed) {
+            refreshed = true
+            val refresh = refresher!!
+            Log.i(TAG, "all links failed, asking for fresh ones")
+            scope.launch {
+                val fresh = runCatching { refresh() }.getOrNull().orEmpty()
+                if (fresh.isEmpty()) {
+                    _state.value = _state.value.copy(error = friendly(error))
+                } else {
+                    choices = fresh
+                    choiceIndex = 0
+                    networkRetries = 0
+                    prepareCurrent(pos, true)
+                }
+            }
         } else {
             _state.value = _state.value.copy(error = friendly(error))
         }
     }
 
     private fun friendly(e: PlaybackException): String = when (e.errorCode) {
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The server refused the stream (check the API key)"
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+            if (clipId != null) "The clip's link stopped working. Tap to retry" else "The server refused the stream (check the API key)"
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Can't reach the server"
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> "This device can't decode the video, and no transcode worked"
@@ -157,8 +209,9 @@ class StashPlayer(context: Context, private val source: String = "player") {
 
     /** Try again from the first stream (after an error). */
     fun retry() {
-        if (scene == null || choices.isEmpty()) return
+        if (choices.isEmpty()) return
         val pos = exo.currentPosition
+        refreshed = false
         choiceIndex = 0
         networkRetries = 0
         prepareCurrent(pos, true)
@@ -206,7 +259,7 @@ class StashPlayer(context: Context, private val source: String = "player") {
     }
 
     private fun publish() {
-        val d = exo.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((scene?.duration ?: 0.0) * 1000).toLong()
+        val d = exo.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: (((scene?.duration ?: clipDurationSec)) * 1000).toLong()
         val vs = exo.videoSize
         _state.value = _state.value.copy(
             isPlaying = exo.isPlaying,

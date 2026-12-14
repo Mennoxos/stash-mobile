@@ -1,14 +1,21 @@
 package com.mennoxos.stash.ui.screens
 
-import android.app.Application
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,22 +25,22 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,7 +55,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,25 +71,28 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mennoxos.stash.StashApp
 import com.mennoxos.stash.data.AppSettings
-import com.mennoxos.stash.data.ListQuery
 import com.mennoxos.stash.data.Scene
 import com.mennoxos.stash.data.Scope
-import com.mennoxos.stash.data.Sorts
 import com.mennoxos.stash.player.StashPlayer
 import com.mennoxos.stash.player.VideoSurface
+import com.mennoxos.stash.shorts.REDGIFS
+import com.mennoxos.stash.shorts.RedGifsShort
+import com.mennoxos.stash.shorts.STASH_FEEDS
+import com.mennoxos.stash.shorts.ShortItem
+import com.mennoxos.stash.shorts.ShortsViewModel
+import com.mennoxos.stash.shorts.StashShort
 import com.mennoxos.stash.ui.components.Avatar
 import com.mennoxos.stash.ui.components.ChipFlow
 import com.mennoxos.stash.ui.components.ChipScroller
@@ -95,149 +104,15 @@ import com.mennoxos.stash.ui.components.StashImage
 import com.mennoxos.stash.ui.components.Toggle
 import com.mennoxos.stash.ui.nav.Nav
 import com.mennoxos.stash.ui.theme.Matte
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
-/** One page in the shorts feed: a scene and where to start it (markers start mid-scene). */
-data class ShortItem(val key: String, val scene: Scene, val start: Double = 0.0, val label: String? = null, val end: Double? = null)
+/** Every feed in the top bar: Stash feeds, then RedGifs. */
+private val SOURCES = STASH_FEEDS + (REDGIFS to "RedGifs")
 
-private val SOURCES = listOf(
-    "short" to "Short clips", "portrait" to "Vertical", "all" to "Everything", "markers" to "Markers",
-    "unwatched" to "Not seen", "favorites" to "Favourites", "tag" to "Tags",
-)
-
-class ShortsViewModel(app: Application) : AndroidViewModel(app) {
-    private val c = StashApp.container
-    val items = MutableStateFlow<List<ShortItem>>(emptyList())
-    val loading = MutableStateFlow(false)
-    val error = MutableStateFlow<String?>(null)
-    val players = List(3) { StashPlayer(app, source = "shorts").apply { reportPlayback = false } }
-    private var page = 0
-    private var total = Int.MAX_VALUE
-    private var seed = Sorts.randomKey()
-    private var configKey = ""
-    private var scope = Scope()
-    private var settings = AppSettings()
-    private var current = -1
-
-    fun configure(scope: Scope, s: AppSettings) {
-        val key = listOf(scope, s.shortsSource, s.shortsMaxMinutes, s.shortsTagIds, s.shortsSort).joinToString("|")
-        if (key == configKey) { settings = s; return }
-        configKey = key
-        this.scope = scope
-        settings = s
-        page = 0; total = Int.MAX_VALUE; seed = Sorts.randomKey()
-        current = -1
-        players.forEach { it.pause() }
-        c.reporter.stop()
-        items.value = emptyList()
-        loadMore()
-    }
-
-    fun reshuffle() { configKey = ""; configure(scope, settings) }
-
-    private fun query(): ListQuery {
-        val sort = if (settings.shortsSort == "random") seed else settings.shortsSort
-        val base = ListQuery(scope = scope, sort = sort, desc = true)
-        if (scope.isSet) return base
-        return when (settings.shortsSource) {
-            "short" -> base.copy(maxMinutes = settings.shortsMaxMinutes.coerceAtLeast(1))
-            "portrait" -> base.copy(orientation = "PORTRAIT")
-            "unwatched" -> base.copy(unwatched = true)
-            "favorites" -> base.copy(favoritesOnly = true)
-            "tag" -> base.copy(tagIds = settings.shortsTagIds.split(',').map { it.trim() }.filter { it.isNotEmpty() })
-            else -> base
-        }
-    }
-
-    fun loadMore() {
-        if (loading.value || items.value.size >= total) return
-        loading.value = true
-        error.value = null
-        viewModelScope.launch {
-            try {
-                val next = page + 1
-                val fresh: List<ShortItem> = when {
-                    !scope.isSet && settings.shortsSource == "markers" -> {
-                        val p = c.repo.findMarkers(ListQuery(sort = seed), next, 20)
-                        total = p.count
-                        val scenes = c.repo.scenesByIds(p.items.mapNotNull { it.scene?.id }.distinct()).associateBy { it.id }
-                        p.items.mapNotNull { m ->
-                            val s = scenes[m.scene?.id] ?: return@mapNotNull null
-                            ShortItem("m" + m.id, s, m.seconds, m.title.ifBlank { m.primary_tag?.name }, m.end_seconds ?: (m.seconds + 30))
-                        }
-                    }
-                    else -> {
-                        val p = c.repo.findScenes(query(), next, 20)
-                        total = p.count
-                        p.items.map { ShortItem(it.id, it) }
-                    }
-                }
-                page = next
-                val seen = items.value.map { it.key }.toHashSet()
-                items.value = items.value + fresh.filter { it.key !in seen }
-                if (fresh.isEmpty()) total = items.value.size
-                if (current >= 0) prepareAround(current)
-            } catch (e: Exception) {
-                error.value = e.message ?: "Couldn't load"
-            } finally {
-                loading.value = false
-            }
-        }
-    }
-
-    fun playerFor(index: Int) = players[index % players.size]
-
-    /** Called when the pager settles on [index]: play it, preload neighbours, pause the rest. */
-    fun onPage(index: Int) {
-        val list = items.value
-        if (index !in list.indices) return
-        if (index != current) {
-            c.reporter.stop()
-            players.forEach { it.reportPlayback = false }
-        }
-        current = index
-        prepareAround(index)
-        players.forEachIndexed { i, p -> if (i != index % players.size) p.pause() }
-        val active = playerFor(index)
-        active.setMuted(settings.shortsMuted)
-        active.setLooping(settings.shortsLoop && list[index].end == null)
-        if (!active.reportPlayback) {
-            active.reportPlayback = true
-            c.reporter.start(list[index].scene, active.exo.currentPosition / 1000.0, "shorts")
-        }
-        active.exo.play()
-        if (index >= list.size - 4) loadMore()
-    }
-
-    private fun prepareAround(index: Int) {
-        val list = items.value
-        for (i in (index - 1)..(index + 1)) {
-            if (i !in list.indices) continue
-            val p = playerFor(i)
-            val it = list[i]
-            if (p.scene?.id != it.scene.id || p.tag != it.key) {
-                p.tag = it.key
-                p.load(it.scene, it.start, play = false, preferDirect = settings.preferDirect)
-                p.setMuted(settings.shortsMuted)
-            }
-        }
-    }
-
-    fun setMuted(m: Boolean) = players.forEach { it.setMuted(m) }
-
-    fun pauseAll() = players.forEach { it.pause() }
-
-    fun update(scene: Scene) {
-        items.value = items.value.map { if (it.scene.id == scene.id) it.copy(scene = scene) else it }
-    }
-
-    override fun onCleared() {
-        c.reporter.stop()
-        players.forEach { it.reportPlayback = false; it.release() }
-    }
+internal fun setSettings(f: (AppSettings) -> AppSettings) {
+    val c = StashApp.container
+    c.scope.launch { c.prefs.update(f) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -251,11 +126,16 @@ fun ShortsScreen(nav: Nav, scope: Scope, isTab: Boolean) {
     val error by vm.error.collectAsStateWithLifecycle()
     val pager = rememberPagerState { items.size }
     var sheet by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
+    val download = rememberDownloader()
+    val redgifsMode = !scope.isSet && settings.shortsSource == REDGIFS
 
     LaunchedEffect(pager, items.isNotEmpty()) {
         snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { if (visible && items.isNotEmpty()) vm.onPage(it) }
     }
+    // A new feed starts at the top.
+    LaunchedEffect(items.firstOrNull()?.key) { if (pager.currentPage != 0 && items.isNotEmpty()) pager.scrollToPage(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { visible = false; vm.pauseAll(); StashApp.container.reporter.stop(); vm.players.forEach { it.reportPlayback = false } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { visible = true; if (items.isNotEmpty()) vm.onPage(pager.settledPage) }
     DisposableEffect(Unit) { onDispose { vm.pauseAll(); StashApp.container.reporter.stop(); vm.players.forEach { it.reportPlayback = false } } }
@@ -265,7 +145,7 @@ fun ShortsScreen(nav: Nav, scope: Scope, isTab: Boolean) {
             items.isEmpty() && loading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, strokeWidth = 2.dp)
             items.isEmpty() && error != null -> ErrorBox(error!!, { vm.reshuffle() })
             items.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Nothing to swipe through here.", color = Color.White)
+                Text(emptyText(redgifsMode, settings), color = Color.White)
                 TextButton(onClick = { sheet = true }) { Text("Change what's shown", color = Matte.colors.accent) }
             }
             else -> VerticalPager(
@@ -275,101 +155,161 @@ fun ShortsScreen(nav: Nav, scope: Scope, isTab: Boolean) {
                 modifier = Modifier.fillMaxSize(),
             ) { index ->
                 val item = items[index]
-                ShortPage(
-                    item = item, player = vm.playerFor(index), active = pager.settledPage == index, muted = settings.shortsMuted,
-                    onMute = { StashApp.container.let { c -> c.scope.launch { c.prefs.update { s -> s.copy(shortsMuted = !s.shortsMuted) } } }; vm.setMuted(!settings.shortsMuted) },
-                    onOpen = { vm.pauseAll(); nav.scene(item.scene.id, vm.playerFor(index).exo.currentPosition / 1000.0) },
-                    onPerformer = { nav.performer(it) },
-                    onStudio = { nav.studio(it) },
-                    onTag = { nav.tag(it) },
-                    onChanged = vm::update,
-                    onEnded = {
-                        if (!settings.shortsLoop || item.end != null) {
-                            val coroutine = StashApp.container.scope
-                            coroutine.launch { if (index + 1 < items.size) pager.animateScrollToPage(index + 1) }
-                        }
-                    },
-                )
+                val player = vm.playerFor(index)
+                val active = pager.settledPage == index
+                val onMute = {
+                    setSettings { s -> s.copy(shortsMuted = !s.shortsMuted) }
+                    vm.setMuted(!settings.shortsMuted)
+                }
+                val onEnded = {
+                    if (!settings.shortsLoop || (item is StashShort && item.end != null)) {
+                        StashApp.container.scope.launch { if (index + 1 < items.size) pager.animateScrollToPage(index + 1) }
+                    }
+                }
+                when (item) {
+                    is StashShort -> StashShortPage(
+                        item = item, player = player, active = active, muted = settings.shortsMuted,
+                        onMute = onMute,
+                        onOpen = { vm.pauseAll(); nav.scene(item.scene.id, player.exo.currentPosition / 1000.0) },
+                        onPerformer = { nav.performer(it) },
+                        onStudio = { nav.studio(it) },
+                        onTag = { nav.tag(it) },
+                        onChanged = vm::update,
+                        onDownload = { download(item) },
+                        onEnded = onEnded,
+                    )
+                    is RedGifsShort -> RedGifsShortPage(
+                        item = item, player = player, active = active, settings = settings,
+                        onMute = onMute,
+                        onDownload = { download(item) },
+                        onEnded = onEnded,
+                    )
+                }
             }
         }
         // top bar
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!isTab) IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-            if (scope.isSet) {
-                Text(scope.name.ifEmpty { "Shorts" }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-            } else {
-                Box(Modifier.weight(1f)) {
-                    ChipScroller(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
-                        SOURCES.forEach { (k, l) ->
-                            val on = settings.shortsSource == k
-                            Text(l, color = if (on) Color.White else Color(0xAAFFFFFF), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).then(
-                                    Modifier.pointerInput(k) { detectTapGestures { StashApp.container.scope.launch { StashApp.container.prefs.update { it.copy(shortsSource = k) } } } },
-                                ).padding(horizontal = 10.dp, vertical = 6.dp))
+        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!isTab) IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                if (scope.isSet) {
+                    Text(scope.name.ifEmpty { "Shorts" }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                } else {
+                    Box(Modifier.weight(1f)) {
+                        ChipScroller(contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            SOURCES.forEach { (k, l) -> TopChip(l, settings.shortsSource == k) { setSettings { it.copy(shortsSource = k) } } }
                         }
                     }
                 }
+                IconButton(onClick = { sheet = true }) { Icon(Icons.Filled.Tune, "Shorts settings", tint = Color.White) }
             }
-            IconButton(onClick = { sheet = true }) { Icon(Icons.Filled.Tune, "Shorts settings", tint = Color.White) }
+            if (redgifsMode) RedGifsFeedBar(settings, onSearch = { search = true })
         }
     }
     if (sheet) ShortsSettingsSheet(settings, onReshuffle = { vm.reshuffle() }) { sheet = false }
+    if (search) RedGifsSearchDialog(settings.redgifsQuery, onDismiss = { search = false }) { q ->
+        search = false
+        setSettings { it.copy(redgifsFeed = if (q.isBlank()) "trending" else "search", redgifsQuery = q.trim()) }
+    }
 }
 
+private fun emptyText(redgifs: Boolean, s: AppSettings) = when {
+    !redgifs -> "Nothing to swipe through here."
+    s.redgifsFeed == "following" -> "Follow creators from their clips and their newest posts show up here."
+    s.redgifsFeed == "saved" -> "Double-tap a clip or tap the heart to save it here."
+    else -> "No clips found."
+}
+
+/** A source chip in the top bar; the selected one scrolls itself into view. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShortPage(
+internal fun TopChip(label: String, on: Boolean, onClick: () -> Unit) {
+    val bring = remember { BringIntoViewRequester() }
+    LaunchedEffect(on) { if (on) runCatching { bring.bringIntoView() } }
+    Text(label, color = if (on) Color.White else Color(0xAAFFFFFF), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+        modifier = Modifier.bringIntoViewRequester(bring).clip(RoundedCornerShape(50)).then(
+            Modifier.pointerInput(label) { detectTapGestures { onClick() } },
+        ).padding(horizontal = 10.dp, vertical = 6.dp))
+}
+
+/** Returns a function that downloads a short, asking for storage permission first on Android 9 and older. */
+@Composable
+private fun rememberDownloader(): (ShortItem) -> Unit {
+    val context = LocalContext.current
+    val downloads = StashApp.container.downloads
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<ShortItem?>(null) }
+    fun start(item: ShortItem) {
+        scope.launch {
+            runCatching {
+                when (item) {
+                    is RedGifsShort -> downloads.redGifs(item.gif)
+                    is StashShort -> downloads.scene(item.scene)
+                }
+            }.onSuccess { Toast.makeText(context, "Downloading to Movies/Stash", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, it.message ?: "Couldn't start the download", Toast.LENGTH_LONG).show() }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val item = pending
+        pending = null
+        if (granted && item != null) start(item)
+        else if (!granted) Toast.makeText(context, "Storage permission is needed to save videos", Toast.LENGTH_LONG).show()
+    }
+    return { item ->
+        if (downloads.needsPermission) {
+            pending = item
+            permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            start(item)
+        }
+    }
+}
+
+/**
+ * What every short shares: the video over its poster, tap to pause, double-tap to like with a
+ * heart burst, the bottom shade and a seekable progress line. [overlay] draws the rail and caption.
+ */
+@Composable
+internal fun ShortFrame(
     item: ShortItem,
     player: StashPlayer,
     active: Boolean,
-    muted: Boolean,
-    onMute: () -> Unit,
-    onOpen: () -> Unit,
-    onPerformer: (String) -> Unit,
-    onStudio: (String) -> Unit,
-    onTag: (String) -> Unit,
-    onChanged: (Scene) -> Unit,
+    onDoubleTap: () -> Unit,
     onEnded: () -> Unit,
+    end: Double? = null,
+    overlay: @Composable BoxScope.() -> Unit,
 ) {
     val c = Matte.colors
-    val s = item.scene
     val state by player.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val repo = StashApp.container.repo
     var paused by remember { mutableStateOf(false) }
     val heart = remember { Animatable(0f) }
     var heartAt by remember { mutableStateOf(Offset.Zero) }
-    val liked = (s.rating100 ?: 0) >= 100
-    val showVideo = active && player.scene?.id == s.id && (state.position > 0 || state.isPlaying)
-
-    fun like(on: Boolean) {
-        val r = if (on) 100 else null
-        onChanged(s.copy(rating100 = r))
-        scope.launch { runCatching { repo.rateScene(s.id, r) } }
-    }
+    val loaded = player.tag == item.key
+    val showVideo = active && loaded && (state.position > 0 || state.isPlaying)
 
     LaunchedEffect(active, state.ended) { if (active && state.ended) onEnded() }
     // Marker clips stop at their end and move on.
     LaunchedEffect(active, state.position) {
-        val end = item.end
         if (active && end != null && state.position / 1000.0 >= end) { player.pause(); onEnded() }
     }
 
     Box(
-        Modifier.fillMaxSize().background(Color.Black).pointerInput(s.id) {
+        Modifier.fillMaxSize().background(Color.Black).pointerInput(item.key) {
             detectTapGestures(
-                onTap = { player.togglePlay(); paused = !player.exo.playWhenReady },
+                onTap = { if (state.error != null) player.retry() else { player.togglePlay(); paused = !player.exo.playWhenReady } },
                 onDoubleTap = { o ->
                     heartAt = o
-                    if (!liked) like(true)
+                    onDoubleTap()
                     scope.launch { heart.snapTo(1f); heart.animateTo(0f, tween(700)) }
                 },
             )
         },
     ) {
-        // Screenshot until the first frame, so swiping never shows black.
-        StashImage(s.paths.screenshot, Modifier.fillMaxSize(), contentScale = if (s.isPortrait) ContentScale.Crop else ContentScale.Fit, crossfade = false)
-        if (active || player.scene?.id == s.id) {
-            VideoSurface(player, Modifier.fillMaxSize().graphicsLayer { alpha = if (showVideo) 1f else 0f }, zoom = s.isPortrait, keepScreenOn = active)
+        // Poster until the first frame, so swiping never shows black.
+        StashImage(item.poster, Modifier.fillMaxSize(), contentScale = if (item.portrait) ContentScale.Crop else ContentScale.Fit, crossfade = false)
+        if (active || loaded) {
+            VideoSurface(player, Modifier.fillMaxSize().graphicsLayer { alpha = if (showVideo) 1f else 0f }, zoom = item.portrait, keepScreenOn = active)
         }
         if (paused && active) Icon(Icons.Filled.PlayArrow, null, tint = Color(0xCCFFFFFF), modifier = Modifier.align(Alignment.Center).size(72.dp))
         if (active && state.buffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Color.White, strokeWidth = 2.dp)
@@ -380,7 +320,49 @@ private fun ShortPage(
                     .scale(1.4f - heart.value * 0.4f).graphicsLayer { alpha = heart.value })
         }
         Box(Modifier.fillMaxWidth().height(260.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+        overlay()
+        // progress
+        if (active && state.duration > 0) {
+            var drag by remember { mutableStateOf<Float?>(null) }
+            val frac = drag ?: (state.position.toFloat() / state.duration).coerceIn(0f, 1f)
+            Slider(
+                value = frac, onValueChange = { drag = it }, onValueChangeFinished = { drag?.let { player.seekTo((it * state.duration).toLong()) }; drag = null },
+                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = if (drag != null) Color.White else Color.Transparent, activeTrackColor = Color.White, inactiveTrackColor = Color(0x44FFFFFF)),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).padding(horizontal = 4.dp),
+            )
+        }
+    }
+}
 
+@Composable
+private fun StashShortPage(
+    item: StashShort,
+    player: StashPlayer,
+    active: Boolean,
+    muted: Boolean,
+    onMute: () -> Unit,
+    onOpen: () -> Unit,
+    onPerformer: (String) -> Unit,
+    onStudio: (String) -> Unit,
+    onTag: (String) -> Unit,
+    onChanged: (Scene) -> Unit,
+    onDownload: () -> Unit,
+    onEnded: () -> Unit,
+) {
+    val c = Matte.colors
+    val s = item.scene
+    val scope = rememberCoroutineScope()
+    val repo = StashApp.container.repo
+    val downloaded by StashApp.container.downloads.downloaded.collectAsStateWithLifecycle()
+    val liked = (s.rating100 ?: 0) >= 100
+
+    fun like(on: Boolean) {
+        val r = if (on) 100 else null
+        onChanged(s.copy(rating100 = r))
+        scope.launch { runCatching { repo.rateScene(s.id, r) } }
+    }
+
+    ShortFrame(item, player, active, onDoubleTap = { if (!liked) like(true) }, onEnded = onEnded, end = item.end) {
         // right rail
         Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             s.performers.firstOrNull()?.let { p ->
@@ -391,6 +373,8 @@ private fun ShortPage(
                 scope.launch { runCatching { repo.addO(s.id) }.onSuccess { onChanged(s.copy(o_counter = it)) } }
             }
             s.rating100?.takeIf { it < 100 }?.let { RailButton(Icons.Filled.Star, Fmt.stars(it), c.star) {} }
+            val saved = "scene:" + s.id in downloaded
+            RailButton(if (saved) Icons.Filled.DownloadDone else Icons.Outlined.Download, if (saved) "Saved" else "Save", Color.White, onDownload)
             RailButton(if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, if (muted) "Muted" else "Sound", Color.White, onMute)
             RailButton(Icons.Filled.OpenInFull, "Full", Color.White, onOpen)
         }
@@ -408,21 +392,11 @@ private fun ShortPage(
                     modifier = Modifier.pointerInput(s.id) { detectTapGestures { s.tags.firstOrNull()?.let { onTag(it.id) } } })
             }
         }
-        // progress
-        if (active && state.duration > 0) {
-            var drag by remember { mutableStateOf<Float?>(null) }
-            val frac = drag ?: (state.position.toFloat() / state.duration).coerceIn(0f, 1f)
-            Slider(
-                value = frac, onValueChange = { drag = it }, onValueChangeFinished = { drag?.let { player.seekTo((it * state.duration).toLong()) }; drag = null },
-                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = if (drag != null) Color.White else Color.Transparent, activeTrackColor = Color.White, inactiveTrackColor = Color(0x44FFFFFF)),
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).padding(horizontal = 4.dp),
-            )
-        }
     }
 }
 
 @Composable
-private fun RailButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+internal fun RailButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pointerInput(label) { detectTapGestures { onClick() } }) {
         Icon(icon, label, tint = tint, modifier = Modifier.size(32.dp))
         Text(label, color = Color.White, fontSize = 11.sp)
@@ -434,37 +408,40 @@ private fun RailButton(icon: ImageVector, label: String, tint: Color, onClick: (
 private fun ShortsSettingsSheet(s: AppSettings, onReshuffle: () -> Unit, onDismiss: () -> Unit) {
     val c = Matte.colors
     val container = StashApp.container
-    fun set(f: (AppSettings) -> AppSettings) { container.scope.launch { container.prefs.update(f) } }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text("Shorts", style = MaterialTheme.typography.titleLarge, color = c.textStrong)
             Spacer(Modifier.height(10.dp))
             Text("Show", color = c.muted)
             Spacer(Modifier.height(6.dp))
-            ChipFlow { SOURCES.forEach { (k, l) -> MatteChip(l, selected = s.shortsSource == k, onClick = { set { it.copy(shortsSource = k) } }) } }
-            if (s.shortsSource == "short") {
+            ChipFlow { SOURCES.forEach { (k, l) -> MatteChip(l, selected = s.shortsSource == k, onClick = { setSettings { it.copy(shortsSource = k) } }) } }
+            if (s.shortsSource == REDGIFS) {
+                RedGifsSettings(s)
+            } else {
+                if (s.shortsSource == "short") {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Clips up to ${s.shortsMaxMinutes} min", color = c.muted)
+                    Slider(s.shortsMaxMinutes.toFloat(), { v -> setSettings { it.copy(shortsMaxMinutes = v.toInt()) } }, valueRange = 1f..20f, steps = 18)
+                }
+                if (s.shortsSource == "tag") {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Scenes with all of these tags", color = c.muted)
+                    EntityPicker(s.shortsTagIds.split(',').filter { it.isNotBlank() }, { ids -> setSettings { it.copy(shortsTagIds = ids.joinToString(",")) } }) { q ->
+                        container.repo.tagsByName(q).map { it.id to it.name }
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
-                Text("Clips up to ${s.shortsMaxMinutes} min", color = c.muted)
-                Slider(s.shortsMaxMinutes.toFloat(), { v -> set { it.copy(shortsMaxMinutes = v.toInt()) } }, valueRange = 1f..20f, steps = 18)
-            }
-            if (s.shortsSource == "tag") {
-                Spacer(Modifier.height(10.dp))
-                Text("Scenes with all of these tags", color = c.muted)
-                EntityPicker(s.shortsTagIds.split(',').filter { it.isNotBlank() }, { ids -> set { it.copy(shortsTagIds = ids.joinToString(",")) } }) { q ->
-                    container.repo.tagsByName(q).map { it.id to it.name }
+                Text("Order", color = c.muted)
+                Spacer(Modifier.height(6.dp))
+                ChipFlow {
+                    listOf("random" to "Shuffle", "created_at" to "Newest", "rating" to "Top rated", "play_count" to "Most played", "last_played_at" to "Recently played").forEach { (k, l) ->
+                        MatteChip(l, selected = s.shortsSort == k, onClick = { setSettings { it.copy(shortsSort = k) } })
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text("Order", color = c.muted)
-            Spacer(Modifier.height(6.dp))
-            ChipFlow {
-                listOf("random" to "Shuffle", "created_at" to "Newest", "rating" to "Top rated", "play_count" to "Most played", "last_played_at" to "Recently played").forEach { (k, l) ->
-                    MatteChip(l, selected = s.shortsSort == k, onClick = { set { it.copy(shortsSort = k) } })
-                }
-            }
-            Toggle("Loop each clip", s.shortsLoop, "Off: move to the next one when a clip ends") { v -> set { it.copy(shortsLoop = v) } }
-            Toggle("Start muted", s.shortsMuted) { v -> set { it.copy(shortsMuted = v) } }
-            TextButton(onClick = { onReshuffle(); onDismiss() }) { Text("Reshuffle now") }
+            Toggle("Loop each clip", s.shortsLoop, "Off: move to the next one when a clip ends") { v -> setSettings { it.copy(shortsLoop = v) } }
+            Toggle("Start muted", s.shortsMuted) { v -> setSettings { it.copy(shortsMuted = v) } }
+            TextButton(onClick = { onReshuffle(); onDismiss() }) { Text(if (s.shortsSource == REDGIFS) "Reload now" else "Reshuffle now") }
             Spacer(Modifier.height(24.dp))
         }
     }
