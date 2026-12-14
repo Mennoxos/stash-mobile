@@ -10,6 +10,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -56,6 +61,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Bolt
@@ -86,6 +93,7 @@ import com.mennoxos.stash.ui.components.LoadingBox
 import com.mennoxos.stash.ui.screens.EntityListScreen
 import com.mennoxos.stash.ui.screens.EntityScreen
 import com.mennoxos.stash.ui.screens.GalleryScreen
+import com.mennoxos.stash.ui.screens.GalleryTabScreen
 import com.mennoxos.stash.ui.screens.HomeScreen
 import com.mennoxos.stash.ui.screens.ImageViewerScreen
 import com.mennoxos.stash.ui.screens.LibraryScreen
@@ -131,6 +139,7 @@ class Nav(private val c: NavHostController) {
 enum class Tab(val route: String, val label: String, val icon: ImageVector, val iconOn: ImageVector) {
     Home("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
     Scenes("scenes_tab", "Scenes", Icons.Outlined.PlayCircle, Icons.Filled.PlayCircle),
+    Gallery("gallery_tab", "Gallery", Icons.Outlined.PhotoLibrary, Icons.Filled.PhotoLibrary),
     Shorts("shorts", "Shorts", Icons.Outlined.Bolt, Icons.Filled.Bolt),
     Library("library", "Library", Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
 }
@@ -153,14 +162,28 @@ fun ScrollToTopOnReselect(route: String, onReselect: suspend () -> Unit) {
     }
 }
 
-private val forwardEnter = slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel)) { it / 6 } + fadeIn(tween(Motion.MEDIUM))
-private val forwardExit = slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedAccel)) { -it / 10 } + fadeOut(tween(Motion.SHORT))
-private val backEnter = slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel)) { -it / 10 } + fadeIn(tween(Motion.MEDIUM))
-private val backExit = slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedAccel)) { it / 6 } + fadeOut(tween(Motion.SHORT))
-private val tabEnter = fadeIn(tween(Motion.MEDIUM, delayMillis = 60)) + scaleIn(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel), initialScale = 0.97f)
-private val tabExit = fadeOut(tween(Motion.SHORT))
+// Pushing a page: it glides in from the right over the old one, which drifts left and dims.
+private val forwardEnter = slideInHorizontally(tween(Motion.PAGE, easing = Motion.emphasizedDecel)) { it / 3 } +
+    fadeIn(tween(Motion.MEDIUM, easing = LinearOutSlowInEasing))
+private val forwardExit = slideOutHorizontally(tween(Motion.PAGE, easing = Motion.emphasized)) { -it / 5 } +
+    fadeOut(tween(Motion.PAGE), targetAlpha = 0.35f)
 
-private fun isTab(route: String?) = Tab.entries.any { it.route == route }
+// Going back (button, gesture or predictive back): the page shrinks into a card and slides off to the
+// right while the one underneath comes forward. The gesture scrubs through this same animation.
+private val backEnter = slideInHorizontally(tween(Motion.PAGE, easing = Motion.emphasized)) { -it / 5 } +
+    fadeIn(tween(Motion.PAGE), initialAlpha = 0.35f) +
+    scaleIn(tween(Motion.PAGE, easing = Motion.emphasized), initialScale = 0.96f)
+private val backExit = slideOutHorizontally(tween(Motion.PAGE, easing = Motion.emphasized)) { it } +
+    scaleOut(tween(Motion.PAGE, easing = Motion.emphasized), targetScale = 0.88f)
+
+// Switching tabs: a short sideways drift in the direction of the tab you picked.
+private fun tabEnter(dir: Int) = slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel)) { dir * it / 8 } +
+    fadeIn(tween(Motion.MEDIUM, delayMillis = 40))
+private fun tabExit(dir: Int) = slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedAccel)) { -dir * it / 8 } +
+    fadeOut(tween(Motion.SHORT))
+
+private fun tabIndex(route: String?) = Tab.entries.indexOfFirst { it.route == route }
+
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -198,14 +221,27 @@ fun AppRoot(activity: MainActivity) {
                     navController = controller,
                     startDestination = if (cfg.isSet) Tab.Home.route else "login",
                     modifier = Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad),
-                    enterTransition = { if (reduce) fadeIn() else if (isTab(initialState.destination.route) && isTab(targetState.destination.route)) tabEnter else forwardEnter },
-                    exitTransition = { if (reduce) fadeOut() else if (isTab(initialState.destination.route) && isTab(targetState.destination.route)) tabExit else forwardExit },
-                    popEnterTransition = { if (reduce) fadeIn() else backEnter },
-                    popExitTransition = { if (reduce) fadeOut() else backExit },
+                    enterTransition = {
+                        val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
+                        when { reduce -> fadeIn(); from >= 0 && to >= 0 -> tabEnter(if (to > from) 1 else -1); else -> forwardEnter }
+                    },
+                    exitTransition = {
+                        val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
+                        when { reduce -> fadeOut(); from >= 0 && to >= 0 -> tabExit(if (to > from) 1 else -1); else -> forwardExit }
+                    },
+                    popEnterTransition = {
+                        val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
+                        when { reduce -> fadeIn(); from >= 0 && to >= 0 -> tabEnter(if (to > from) 1 else -1); else -> backEnter }
+                    },
+                    popExitTransition = {
+                        val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
+                        when { reduce -> fadeOut(); from >= 0 && to >= 0 -> tabExit(if (to > from) 1 else -1); else -> backExit }
+                    },
                 ) {
                     screen("login") { LoginScreen(onDone = { nav.loggedIn() }) }
                     screen(Tab.Home.route) { HomeScreen(nav) }
                     screen(Tab.Scenes.route) { ScenesScreen(nav, Scope(), isTab = true) }
+                    screen(Tab.Gallery.route) { GalleryTabScreen(nav) }
                     screen(Tab.Shorts.route) { ShortsScreen(nav, Scope(), isTab = true) }
                     screen(Tab.Library.route) { LibraryScreen(nav) }
                     screen("scene/{id}?t={t}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("t") { type = NavType.StringType; nullable = true; defaultValue = null })) {
@@ -232,13 +268,35 @@ fun AppRoot(activity: MainActivity) {
     }
 }
 
-/** A destination whose content can take part in shared element transitions. */
+/**
+ * A destination whose content can take part in shared element transitions. While a page moves
+ * (pushing, going back, or mid back-gesture) it becomes a card: rounded corners and a soft shadow,
+ * so the page underneath reads as a separate layer.
+ */
+@OptIn(ExperimentalAnimationApi::class)
 private fun NavGraphBuilder.screen(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable (NavBackStackEntry) -> Unit,
 ) = composable(route, arguments) { e ->
-    CompositionLocalProvider(LocalNavScope provides this) { content(e) }
+    val reduce = Matte.look.reduceMotion
+    val corner by transition.animateDp(
+        transitionSpec = { tween(Motion.PAGE, easing = Motion.emphasized) },
+        label = "pageCorner",
+    ) { if (it == EnterExitState.Visible || reduce) 0.dp else 32.dp }
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                if (corner > 0.dp) {
+                    shape = RoundedCornerShape(corner)
+                    clip = true
+                    shadowElevation = 24.dp.toPx() * (corner / 32.dp)
+                }
+            }
+            .background(Matte.colors.bg),
+    ) {
+        CompositionLocalProvider(LocalNavScope provides this@composable) { content(e) }
+    }
 }
 
 /** Bottom navigation: a pill slides behind the selected tab and its icon pops. */

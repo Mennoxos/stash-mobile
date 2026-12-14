@@ -42,6 +42,7 @@ data class AppSettings(
     val haptics: Boolean = true,
     // shorts
     val shortsSource: String = "short", // short, portrait, tag, all, markers, redgifs
+    val shortsLastStash: String = "short", // the Stash feed to return to when leaving RedGifs
     val shortsMaxMinutes: Int = 3,
     val shortsTagIds: String = "",
     val shortsMuted: Boolean = false,
@@ -79,6 +80,7 @@ class Prefs(private val context: Context) {
         val holdSpeed = floatPreferencesKey("hold_speed")
         val haptics = booleanPreferencesKey("haptics")
         val shortsSource = stringPreferencesKey("shorts_source")
+        val shortsLastStash = stringPreferencesKey("shorts_last_stash")
         val shortsMaxMinutes = intPreferencesKey("shorts_max_minutes")
         val shortsTagIds = stringPreferencesKey("shorts_tag_ids")
         val shortsMuted = booleanPreferencesKey("shorts_muted")
@@ -155,6 +157,7 @@ class Prefs(private val context: Context) {
             p[K.holdSpeed] = s.holdSpeed
             p[K.haptics] = s.haptics
             p[K.shortsSource] = s.shortsSource
+            p[K.shortsLastStash] = s.shortsLastStash
             p[K.shortsMaxMinutes] = s.shortsMaxMinutes
             p[K.shortsTagIds] = s.shortsTagIds
             p[K.shortsMuted] = s.shortsMuted
@@ -191,6 +194,7 @@ class Prefs(private val context: Context) {
             holdSpeed = this[K.holdSpeed] ?: d.holdSpeed,
             haptics = this[K.haptics] ?: d.haptics,
             shortsSource = this[K.shortsSource] ?: d.shortsSource,
+            shortsLastStash = this[K.shortsLastStash] ?: d.shortsLastStash,
             shortsMaxMinutes = this[K.shortsMaxMinutes] ?: d.shortsMaxMinutes,
             shortsTagIds = this[K.shortsTagIds] ?: d.shortsTagIds,
             shortsMuted = this[K.shortsMuted] ?: d.shortsMuted,

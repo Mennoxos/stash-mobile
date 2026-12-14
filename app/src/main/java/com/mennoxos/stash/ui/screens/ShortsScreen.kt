@@ -68,7 +68,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -109,14 +108,11 @@ import com.mennoxos.stash.player.StashPlayer
 import com.mennoxos.stash.player.VideoSurface
 import com.mennoxos.stash.shorts.REDGIFS
 import com.mennoxos.stash.shorts.RedGifsShort
-import com.mennoxos.stash.shorts.STASH_FEEDS
 import com.mennoxos.stash.shorts.ShortItem
 import com.mennoxos.stash.shorts.ShortsViewModel
 import com.mennoxos.stash.shorts.StashShort
 import com.mennoxos.stash.ui.components.Avatar
 import com.mennoxos.stash.ui.components.ChipFlow
-import com.mennoxos.stash.ui.components.ChipScroller
-import com.mennoxos.stash.ui.components.EntityPicker
 import com.mennoxos.stash.ui.components.ErrorBox
 import com.mennoxos.stash.ui.components.Fmt
 import com.mennoxos.stash.ui.components.MatteChip
@@ -126,9 +122,6 @@ import com.mennoxos.stash.ui.nav.Nav
 import com.mennoxos.stash.ui.theme.Matte
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-
-/** Every feed in the top bar: Stash feeds, then RedGifs. */
-private val SOURCES = STASH_FEEDS + (REDGIFS to "RedGifs")
 
 internal fun setSettings(f: (AppSettings) -> AppSettings) {
     val c = StashApp.container
@@ -147,6 +140,7 @@ fun ShortsScreen(nav: Nav, scope: Scope, isTab: Boolean) {
     val pager = rememberPagerState { items.size }
     var sheet by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
     val download = rememberDownloader()
     val redgifsMode = !scope.isSet && settings.shortsSource == REDGIFS
@@ -166,7 +160,7 @@ fun ShortsScreen(nav: Nav, scope: Scope, isTab: Boolean) {
             items.isEmpty() && error != null -> ErrorBox(error!!, { vm.reshuffle() })
             items.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(emptyText(redgifsMode, settings), color = Color.White)
-                TextButton(onClick = { sheet = true }) { Text("Change what's shown", color = Matte.colors.accent) }
+                TextButton(onClick = { picker = true }) { Text("Change what's shown", color = Matte.colors.accent) }
             }
             else -> VerticalPager(
                 state = pager,
@@ -209,22 +203,18 @@ fun ShortsScreen(nav: Nav, scope: Scope, isTab: Boolean) {
         }
         // top bar
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!isTab) IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-                if (scope.isSet) {
+            if (scope.isSet) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!isTab) IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                     Text(scope.name.ifEmpty { "Shorts" }, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                } else {
-                    Box(Modifier.weight(1f)) {
-                        ChipScroller(contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            SOURCES.forEach { (k, l) -> TopChip(l, settings.shortsSource == k) { setSettings { it.copy(shortsSource = k) } } }
-                        }
-                    }
+                    IconButton(onClick = { sheet = true }) { Icon(Icons.Filled.Tune, "Shorts settings", tint = Color.White) }
                 }
-                IconButton(onClick = { sheet = true }) { Icon(Icons.Filled.Tune, "Shorts settings", tint = Color.White) }
+            } else {
+                ShortsHeader(settings, isTab, onBack = { nav.back() }, onPickFeed = { picker = true }, onSettings = { sheet = true }, onSearch = { search = true })
             }
-            if (redgifsMode) RedGifsFeedBar(settings, onSearch = { search = true })
         }
     }
+    if (picker) FeedPickerSheet(settings) { picker = false }
     if (sheet) ShortsSettingsSheet(settings, onReshuffle = { vm.reshuffle() }) { sheet = false }
     if (search) RedGifsSearchDialog(settings.redgifsQuery, onDismiss = { search = false }) { q ->
         search = false
@@ -493,29 +483,14 @@ private fun ShortProgress(player: StashPlayer, position: Long, duration: Long, m
 @Composable
 private fun ShortsSettingsSheet(s: AppSettings, onReshuffle: () -> Unit, onDismiss: () -> Unit) {
     val c = Matte.colors
-    val container = StashApp.container
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text("Shorts", style = MaterialTheme.typography.titleLarge, color = c.textStrong)
             Spacer(Modifier.height(10.dp))
-            Text("Show", color = c.muted)
-            Spacer(Modifier.height(6.dp))
-            ChipFlow { SOURCES.forEach { (k, l) -> MatteChip(l, selected = s.shortsSource == k, onClick = { setSettings { it.copy(shortsSource = k) } }) } }
+            Text("Feed: " + currentFeedLabel(s).second + (if (s.shortsSource == REDGIFS) " on RedGifs" else ""), color = c.muted)
             if (s.shortsSource == REDGIFS) {
                 RedGifsSettings(s)
             } else {
-                if (s.shortsSource == "short") {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Clips up to ${s.shortsMaxMinutes} min", color = c.muted)
-                    Slider(s.shortsMaxMinutes.toFloat(), { v -> setSettings { it.copy(shortsMaxMinutes = v.toInt()) } }, valueRange = 1f..20f, steps = 18)
-                }
-                if (s.shortsSource == "tag") {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Scenes with all of these tags", color = c.muted)
-                    EntityPicker(s.shortsTagIds.split(',').filter { it.isNotBlank() }, { ids -> setSettings { it.copy(shortsTagIds = ids.joinToString(",")) } }) { q ->
-                        container.repo.tagsByName(q).map { it.id to it.name }
-                    }
-                }
                 Spacer(Modifier.height(10.dp))
                 Text("Order", color = c.muted)
                 Spacer(Modifier.height(6.dp))

@@ -72,6 +72,8 @@ object Motion {
     const val SHORT = 180
     const val MEDIUM = 320
     const val LONG = 450
+    /** Page pushes and back: long enough to read as a glide, short enough to never feel slow. */
+    const val PAGE = 400
     fun <T> bouncy() = spring<T>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
     fun <T> snappy() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
 }

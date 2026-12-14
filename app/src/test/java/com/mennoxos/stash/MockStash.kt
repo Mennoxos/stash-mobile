@@ -120,9 +120,15 @@ class MockStash {
             if ("findPerformer(" in q) put("findPerformer", performerFull((vars["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1) - 1))
             if ("findStudios(" in q) put("findStudios", page("studios", (0 until 4).map { k -> buildJsonObject { put("id", "${k + 1}"); put("name", studioNames[k]); put("scene_count", 40 + k); put("performer_count", 9 + k); put("image_path", url("/studio/${k + 1}/image")) } }))
             if ("findTags(" in q) put("findTags", page("tags", (0 until 10).map { k -> buildJsonObject { put("id", "${k + 1}"); put("name", tagNames[k]); put("scene_count", 100 - k * 7); put("performer_count", 20 - k); put("image_path", url("/tag/${k + 1}/image")) } }))
-            if ("findGalleries(" in q) put("findGalleries", page("galleries", listOf()))
+            if ("findGalleries(" in q) put("findGalleries", page("galleries", (0 until 8).map { k -> buildJsonObject {
+                put("id", "${k + 1}"); put("title", listOf("Beach day", "Studio set", "Golden hour", "City lights", "Backstage", "Poolside", "Rooftop", "Polaroids")[k])
+                put("image_count", 12 + k * 5); putJsonObject("paths") { put("cover", url("/gallery/${k + 1}/cover")) }
+            } }))
             if ("findGroups(" in q) put("findGroups", page("groups", listOf()))
-            if ("findImages(" in q) put("findImages", page("images", listOf()))
+            if ("findImages(" in q) put("findImages", page("images", (0 until 18).map { k -> buildJsonObject {
+                put("id", "${k + 1}"); putJsonObject("paths") { put("thumbnail", url("/image/${k + 1}/thumb")); put("image", url("/image/${k + 1}/full")) }
+                putJsonArray("visual_files") { add(buildJsonObject { put("width", if (k % 3 == 0) 1200 else 800); put("height", if (k % 3 == 0) 800 else 1200) }) }
+            } }))
             if ("findSceneMarkers(" in q) put("findSceneMarkers", page("scene_markers", listOf()))
             if ("sceneSaveActivity" in q) put("sceneSaveActivity", true)
         }
