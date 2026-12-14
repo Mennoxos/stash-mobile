@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -18,16 +19,11 @@ data class ServerConfig(val url: String, val apiKey: String) {
     val isSet get() = url.isNotBlank()
 }
 
-/**
- * Look and behaviour. Names and values follow the Matte Stash plugin settings
- * (palette, accent, density, font, blur, show date ...), so "Follow server" can copy them.
- */
+/** Look and behaviour, all local to this device. */
 data class AppSettings(
-    val followMatte: Boolean = true,
-    val palette: String = "",          // "", oled, slate, warm, forest
-    val accent: String = "",           // steel, sage, rose, amber, violet, teal, coral or #hex
+    val palette: String = "",          // "" (midnight), oled, graphite, ocean, plum
+    val accent: String = "",           // see Accents.names, or #hex
     val density: String = "",          // "", compact, roomy
-    val fontStyle: String = "",        // "", rounded, serif, mono
     val reduceMotion: Boolean = false,
     val blurMedia: Boolean = false,
     val blurStrength: Int = 24,
@@ -40,26 +36,33 @@ data class AppSettings(
     val preferDirect: Boolean = true,   // try the original file first, fall back to transcodes
     val seekSeconds: Int = 10,
     val trackActivity: Boolean = true,  // resume point and play count in Stash
-    val trackStats: Boolean = true,     // sessions to the Stash Stats plugin
-    val deviceName: String = "",
+    val autoNext: Boolean = true,       // play the next scene when one ends
+    val gestures: Boolean = true,       // swipe for volume / brightness / seeking in the player
+    val holdSpeed: Float = 2f,          // speed while holding the video
+    val haptics: Boolean = true,
     // shorts
-    val shortsSource: String = "short", // short, portrait, tag, all, social, markers
+    val shortsSource: String = "short", // short, portrait, tag, all, markers, redgifs
     val shortsMaxMinutes: Int = 3,
     val shortsTagIds: String = "",
     val shortsMuted: Boolean = false,
     val shortsSort: String = "random",
     val shortsLoop: Boolean = true,
+    // RedGifs in shorts (shortsSource = "redgifs")
+    val redgifsFeed: String = "trending", // trending, top7, top28, latest, following, saved, search, creator
+    val redgifsQuery: String = "",
+    val redgifsCreator: String = "",
+    val redgifsFollowing: String = "",    // comma-separated creator names
+    val redgifsSaved: String = "",        // comma-separated gif ids, newest first
+    val redgifsHd: Boolean = false,       // stream HD in the feed (downloads are always HD)
 )
 
 class Prefs(private val context: Context) {
     private object K {
         val url = stringPreferencesKey("server_url")
         val apiKey = stringPreferencesKey("api_key")
-        val followMatte = booleanPreferencesKey("follow_matte")
         val palette = stringPreferencesKey("palette")
         val accent = stringPreferencesKey("accent")
         val density = stringPreferencesKey("density")
-        val fontStyle = stringPreferencesKey("font_style")
         val reduceMotion = booleanPreferencesKey("reduce_motion")
         val blurMedia = booleanPreferencesKey("blur_media")
         val blurStrength = intPreferencesKey("blur_strength")
@@ -71,8 +74,10 @@ class Prefs(private val context: Context) {
         val preferDirect = booleanPreferencesKey("prefer_direct")
         val seekSeconds = intPreferencesKey("seek_seconds")
         val trackActivity = booleanPreferencesKey("track_activity")
-        val trackStats = booleanPreferencesKey("track_stats")
-        val deviceName = stringPreferencesKey("device_name")
+        val autoNext = booleanPreferencesKey("auto_next")
+        val gestures = booleanPreferencesKey("gestures")
+        val holdSpeed = floatPreferencesKey("hold_speed")
+        val haptics = booleanPreferencesKey("haptics")
         val shortsSource = stringPreferencesKey("shorts_source")
         val shortsMaxMinutes = intPreferencesKey("shorts_max_minutes")
         val shortsTagIds = stringPreferencesKey("shorts_tag_ids")
@@ -80,6 +85,12 @@ class Prefs(private val context: Context) {
         val shortsSort = stringPreferencesKey("shorts_sort")
         val shortsLoop = booleanPreferencesKey("shorts_loop")
         val recentSearches = stringPreferencesKey("recent_searches")
+        val redgifsFeed = stringPreferencesKey("redgifs_feed")
+        val redgifsQuery = stringPreferencesKey("redgifs_query")
+        val redgifsCreator = stringPreferencesKey("redgifs_creator")
+        val redgifsFollowing = stringPreferencesKey("redgifs_following")
+        val redgifsSaved = stringPreferencesKey("redgifs_saved")
+        val redgifsHd = booleanPreferencesKey("redgifs_hd")
     }
 
     val server: Flow<ServerConfig> = context.dataStore.data.map {
@@ -125,11 +136,9 @@ class Prefs(private val context: Context) {
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         context.dataStore.edit { p ->
             val s = transform(p.toSettings())
-            p[K.followMatte] = s.followMatte
             p[K.palette] = s.palette
             p[K.accent] = s.accent
             p[K.density] = s.density
-            p[K.fontStyle] = s.fontStyle
             p[K.reduceMotion] = s.reduceMotion
             p[K.blurMedia] = s.blurMedia
             p[K.blurStrength] = s.blurStrength
@@ -141,25 +150,31 @@ class Prefs(private val context: Context) {
             p[K.preferDirect] = s.preferDirect
             p[K.seekSeconds] = s.seekSeconds
             p[K.trackActivity] = s.trackActivity
-            p[K.trackStats] = s.trackStats
-            p[K.deviceName] = s.deviceName
+            p[K.autoNext] = s.autoNext
+            p[K.gestures] = s.gestures
+            p[K.holdSpeed] = s.holdSpeed
+            p[K.haptics] = s.haptics
             p[K.shortsSource] = s.shortsSource
             p[K.shortsMaxMinutes] = s.shortsMaxMinutes
             p[K.shortsTagIds] = s.shortsTagIds
             p[K.shortsMuted] = s.shortsMuted
             p[K.shortsSort] = s.shortsSort
             p[K.shortsLoop] = s.shortsLoop
+            p[K.redgifsFeed] = s.redgifsFeed
+            p[K.redgifsQuery] = s.redgifsQuery
+            p[K.redgifsCreator] = s.redgifsCreator
+            p[K.redgifsFollowing] = s.redgifsFollowing
+            p[K.redgifsSaved] = s.redgifsSaved
+            p[K.redgifsHd] = s.redgifsHd
         }
     }
 
     private fun Preferences.toSettings(): AppSettings {
         val d = AppSettings()
         return AppSettings(
-            followMatte = this[K.followMatte] ?: d.followMatte,
             palette = this[K.palette] ?: d.palette,
             accent = this[K.accent] ?: d.accent,
             density = this[K.density] ?: d.density,
-            fontStyle = this[K.fontStyle] ?: d.fontStyle,
             reduceMotion = this[K.reduceMotion] ?: d.reduceMotion,
             blurMedia = this[K.blurMedia] ?: d.blurMedia,
             blurStrength = this[K.blurStrength] ?: d.blurStrength,
@@ -171,14 +186,22 @@ class Prefs(private val context: Context) {
             preferDirect = this[K.preferDirect] ?: d.preferDirect,
             seekSeconds = this[K.seekSeconds] ?: d.seekSeconds,
             trackActivity = this[K.trackActivity] ?: d.trackActivity,
-            trackStats = this[K.trackStats] ?: d.trackStats,
-            deviceName = this[K.deviceName] ?: d.deviceName,
+            autoNext = this[K.autoNext] ?: d.autoNext,
+            gestures = this[K.gestures] ?: d.gestures,
+            holdSpeed = this[K.holdSpeed] ?: d.holdSpeed,
+            haptics = this[K.haptics] ?: d.haptics,
             shortsSource = this[K.shortsSource] ?: d.shortsSource,
             shortsMaxMinutes = this[K.shortsMaxMinutes] ?: d.shortsMaxMinutes,
             shortsTagIds = this[K.shortsTagIds] ?: d.shortsTagIds,
             shortsMuted = this[K.shortsMuted] ?: d.shortsMuted,
             shortsSort = this[K.shortsSort] ?: d.shortsSort,
             shortsLoop = this[K.shortsLoop] ?: d.shortsLoop,
+            redgifsFeed = this[K.redgifsFeed] ?: d.redgifsFeed,
+            redgifsQuery = this[K.redgifsQuery] ?: d.redgifsQuery,
+            redgifsCreator = this[K.redgifsCreator] ?: d.redgifsCreator,
+            redgifsFollowing = this[K.redgifsFollowing] ?: d.redgifsFollowing,
+            redgifsSaved = this[K.redgifsSaved] ?: d.redgifsSaved,
+            redgifsHd = this[K.redgifsHd] ?: d.redgifsHd,
         )
     }
 }

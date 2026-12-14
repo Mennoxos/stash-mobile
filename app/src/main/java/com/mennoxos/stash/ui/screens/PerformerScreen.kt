@@ -1,6 +1,26 @@
 package com.mennoxos.stash.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import com.mennoxos.stash.ui.components.DetailFrame
+import com.mennoxos.stash.ui.components.DetailHero
+import com.mennoxos.stash.ui.components.SharedKeys
+import com.mennoxos.stash.ui.components.sharedMedia
+import com.mennoxos.stash.ui.components.shimmer
+import com.mennoxos.stash.ui.theme.Motion
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +64,6 @@ import com.mennoxos.stash.data.ListQuery
 import com.mennoxos.stash.data.Performer
 import com.mennoxos.stash.data.Scope
 import com.mennoxos.stash.data.Sorts
-import com.mennoxos.stash.data.StatsEntity
 import com.mennoxos.stash.ui.components.ChipFlow
 import com.mennoxos.stash.ui.components.ErrorBox
 import com.mennoxos.stash.ui.components.Fmt
@@ -67,75 +85,72 @@ fun PerformerScreen(nav: Nav, id: String) {
     val scope = rememberCoroutineScope()
     var p by remember { mutableStateOf<Performer?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var stats by remember { mutableStateOf<StatsEntity?>(null) }
     var showFacts by remember { mutableStateOf(false) }
+    val sharedKey = remember(id) { SharedKeys.take("performer", id) }
+    val grid = rememberLazyGridState()
     LaunchedEffect(id) {
         runCatching { repo.performer(id) }.onSuccess { p = it; if (it == null) error = "Performer not found" }.onFailure { error = it.message }
-        if (StashApp.container.stats.available == true) stats = runCatching { StashApp.container.stats.entity("performer", id) }.getOrNull()
     }
     val perf = p
-    MatteScaffold(perf?.name ?: "", onBack = { nav.back() }, actions = {
+    DetailFrame(perf?.name ?: "", grid, onBack = { nav.back() }, actions = {
         if (perf != null) {
+            val pop = remember { Animatable(1f) }
             IconButton(onClick = {
                 val v = !perf.favorite
                 p = perf.copy(favorite = v); scope.launch { runCatching { repo.favoritePerformer(id, v) } }
-            }) { Icon(if (perf.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", tint = if (perf.favorite) c.like else c.text) }
+                scope.launch { pop.snapTo(0.6f); pop.animateTo(1f, Motion.bouncy()) }
+            }) {
+                Icon(if (perf.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", tint = if (perf.favorite) c.like else Color.White,
+                    modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
+            }
         }
-    }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when {
-                perf == null && error != null -> ErrorBox(error!!)
-                perf == null -> LoadingBox()
-                else -> DetailTabs(nav, Scope("performer", id, perf.name), listOf(DetailTab.Scenes, DetailTab.Galleries, DetailTab.Images, DetailTab.Groups, DetailTab.Markers)) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                Box(Modifier.width(140.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp))) {
-                                    StashImage(perf.image_path, Modifier.fillMaxSize())
-                                }
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(perf.name, style = MaterialTheme.typography.headlineSmall, color = c.textStrong)
-                                    perf.disambiguation?.takeIf { it.isNotBlank() }?.let { Text(it, color = c.muted) }
-                                    val facts = listOfNotNull(
-                                        Fmt.age(perf.birthdate, perf.death_date)?.let { "$it years" }, perf.country, perf.height_cm?.let { "$it cm" },
-                                    )
-                                    if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = c.muted, fontSize = 13.sp)
-                                    RatingStars(perf.rating100, { r -> p = perf.copy(rating100 = r); scope.launch { runCatching { repo.ratePerformer(id, r) } } }, size = 18.dp)
-                                    Text(listOf("${perf.scene_count} scenes", "${perf.image_count} images", "${perf.gallery_count} galleries", "O ${perf.o_counter ?: 0}").joinToString(" · "),
-                                        color = c.muted, fontSize = 12.sp)
-                                    Spacer(Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilledTonalButton(onClick = { nav.shorts(Scope("performer", id, perf.name)) }) {
-                                            Icon(Icons.Outlined.Swipe, null, Modifier.padding(end = 6.dp)); Text("Shorts")
-                                        }
-                                        IconButton(onClick = {
-                                            scope.launch {
-                                                runCatching { repo.findScenes(ListQuery(scope = Scope("performer", id), sort = Sorts.randomKey()), 1, 1).items.firstOrNull() }
-                                                    .getOrNull()?.let { nav.scene(it.id) }
-                                            }
-                                        }) { Icon(Icons.Outlined.Shuffle, "Random scene", tint = c.text) }
-                                    }
-                                }
+    }) {
+        when {
+            perf == null && error != null -> ErrorBox(error!!)
+            perf == null -> Box(Modifier.fillMaxWidth().height(520.dp).sharedMedia(sharedKey).shimmer())
+            else -> DetailTabs(nav, Scope("performer", id, perf.name), listOf(DetailTab.Scenes, DetailTab.Galleries, DetailTab.Images, DetailTab.Groups, DetailTab.Markers), grid) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    DetailHero(
+                        perf.image_path, perf.name,
+                        listOfNotNull(perf.disambiguation?.takeIf { it.isNotBlank() }, Fmt.age(perf.birthdate, perf.death_date)?.let { "$it years" }, perf.country).joinToString(" · "),
+                        height = 520.dp, sharedKey = sharedKey,
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.padding(bottom = 4.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            Count(perf.scene_count, "scenes"); Count(perf.image_count, "images"); Count(perf.gallery_count, "galleries"); Count(perf.o_counter ?: 0, "O")
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { nav.shorts(Scope("performer", id, perf.name)) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp)) {
+                                Icon(Icons.Rounded.Bolt, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Shorts", fontWeight = FontWeight.Bold)
                             }
-                            if (perf.tags.isNotEmpty()) {
-                                Spacer(Modifier.height(10.dp))
-                                ChipFlow { perf.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
-                            }
-                            stats?.let { st ->
-                                Spacer(Modifier.height(12.dp))
-                                Text("Your stats", color = c.muted, style = MaterialTheme.typography.labelLarge)
-                                Spacer(Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    StatTile(Fmt.longDuration(st.overview.secs), "Watched", Modifier.weight(1f))
-                                    StatTile(st.overview.sessions.toString(), "Sessions", Modifier.weight(1f))
-                                    StatTile(st.rank.rank?.let { "#$it" } ?: "–", "Rank of ${st.rank.of}", Modifier.weight(1f))
+                            FilledTonalButton(onClick = {
+                                scope.launch {
+                                    runCatching { repo.findScenes(ListQuery(scope = Scope("performer", id), sort = Sorts.randomKey()), 1, 1).items.firstOrNull() }
+                                        .getOrNull()?.let { nav.scene(it.id) }
                                 }
+                            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp)) {
+                                Icon(Icons.Rounded.Shuffle, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Random")
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(if (showFacts) "Hide details" else "Show details", color = c.accent, modifier = Modifier.clickable { showFacts = !showFacts }.padding(vertical = 6.dp))
-                            if (showFacts) {
-                                perf.details?.takeIf { it.isNotBlank() }?.let { Text(it, color = c.text, modifier = Modifier.padding(vertical = 6.dp)) }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Rating", color = c.muted, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            RatingStars(perf.rating100, { r -> p = perf.copy(rating100 = r); scope.launch { runCatching { repo.ratePerformer(id, r) } } }, size = 20.dp)
+                        }
+                        if (perf.tags.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            ChipFlow { perf.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
+                        }
+                        Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).animateContentSize()) {
+                            Row(Modifier.fillMaxWidth().clickable { showFacts = !showFacts }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("About", color = c.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                val rot by animateFloatAsState(if (showFacts) 180f else 0f, label = "chev")
+                                Icon(Icons.Rounded.ExpandMore, null, tint = c.muted, modifier = Modifier.graphicsLayer { rotationZ = rot })
+                            }
+                            if (showFacts) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                                perf.details?.takeIf { it.isNotBlank() }?.let { Text(it, color = c.text, modifier = Modifier.padding(bottom = 6.dp)) }
                                 if (perf.alias_list.isNotEmpty()) KeyValue("Aliases", perf.alias_list.joinToString(", "))
                                 perf.gender?.let { KeyValue("Gender", it.lowercase().replace('_', ' ').replaceFirstChar { ch -> ch.uppercase() }) }
                                 perf.birthdate?.let { KeyValue("Born", Fmt.date(it)) }
@@ -156,5 +171,14 @@ fun PerformerScreen(nav: Nav, id: String) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Count(n: Int, label: String) {
+    val c = Matte.colors
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(Fmt.count(n), color = c.textStrong, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = c.muted, style = MaterialTheme.typography.labelMedium)
     }
 }

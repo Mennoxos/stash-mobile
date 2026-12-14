@@ -1,14 +1,18 @@
 package com.mennoxos.stash.ui.screens
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.mennoxos.stash.ui.components.ChipScroller
+import androidx.compose.foundation.layout.padding
+import com.mennoxos.stash.ui.components.MatteChip
+import com.mennoxos.stash.ui.components.fullBleed
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,52 +42,55 @@ enum class DetailTab(val label: String) { Scenes("Scenes"), Performers("Performe
  * all in one scrolling grid so the header scrolls away.
  */
 @Composable
-fun DetailTabs(nav: Nav, scope: Scope, tabs: List<DetailTab>, header: LazyGridScope.() -> Unit) {
+fun DetailTabs(
+    nav: Nav,
+    scope: Scope,
+    tabs: List<DetailTab>,
+    grid: LazyGridState = rememberLazyGridState(),
+    header: LazyGridScope.() -> Unit,
+) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val c = Matte.colors
     val tabRow: LazyGridScope.() -> Unit = {
         header()
         if (tabs.size > 1) item(span = { GridItemSpan(maxLineSpan) }) {
-            ScrollableTabRow(
-                selectedTabIndex = tab, containerColor = c.bg, contentColor = c.textStrong, edgePadding = 0.dp,
-                indicator = { pos -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(pos[tab]), color = c.accent) },
-                divider = {},
-            ) {
-                tabs.forEachIndexed { i, t -> Tab(i == tab, { tab = i }, text = { Text(t.label, color = if (i == tab) c.textStrong else c.muted) }) }
+            ChipScroller(Modifier.fullBleed(16.dp).padding(vertical = 8.dp)) {
+                tabs.forEachIndexed { i, t -> MatteChip(t.label, selected = i == tab, onClick = { tab = i }) }
             }
         }
     }
     val key = "${scope.kind}:${scope.id}"
+    val pad = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp)
     Column(Modifier.fillMaxSize()) {
         when (tabs[tab.coerceIn(tabs.indices)]) {
             DetailTab.Scenes -> {
                 val vm = rememberScenes("d-scenes:$key", ListQuery(scope = scope, sort = "date"))
                 var quick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.mennoxos.stash.data.Scene?>(null) }
-                PagedGrid(vm, 260.dp, header = tabRow, key = { it.id }) { s -> SceneCard(s, { nav.scene(s.id) }, onLongClick = { quick = s }) }
+                PagedGrid(vm, gridState = grid, contentPadding = pad, minCellWidth = 260.dp, header = tabRow, key = { it.id }) { s -> SceneCard(s, { nav.scene(s.id) }, onLongClick = { quick = s }) }
                 quick?.let { s -> SceneQuickSheet(s, nav, { u -> vm.replace({ it.id == u.id }) { u } }) { quick = null } }
             }
             DetailTab.Performers -> {
                 val vm = rememberPerformers("d-perf:$key", ListQuery(scope = scope, sort = "scenes_count"))
-                PagedGrid(vm, 140.dp, header = tabRow, key = { it.id }) { p -> PerformerCard(p, { nav.performer(p.id) }) }
+                PagedGrid(vm, gridState = grid, contentPadding = pad, minCellWidth = 140.dp, header = tabRow, key = { it.id }) { p -> PerformerCard(p, { nav.performer(p.id) }) }
             }
             DetailTab.Galleries -> {
                 val vm = rememberGalleries("d-gal:$key", ListQuery(scope = scope, sort = "date"))
-                PagedGrid(vm, 150.dp, header = tabRow, key = { it.id }) { g -> GalleryTile(g, { nav.gallery(g.id) }) }
+                PagedGrid(vm, gridState = grid, contentPadding = pad, minCellWidth = 150.dp, header = tabRow, key = { it.id }) { g -> GalleryTile(g, { nav.gallery(g.id) }) }
             }
             DetailTab.Images -> {
                 val vm = rememberImages("d-img:$key", ListQuery(scope = scope, sort = "created_at"))
                 val st by vm.state.collectAsStateWithLifecycle()
-                PagedGrid(vm, 110.dp, header = tabRow, key = { it.id }) { img ->
+                PagedGrid(vm, gridState = grid, contentPadding = pad, minCellWidth = 110.dp, header = tabRow, key = { it.id }) { img ->
                     ImageTile(img, { openViewer(nav, st.items, img) })
                 }
             }
             DetailTab.Groups -> {
                 val vm = rememberGroups("d-grp:$key", ListQuery(scope = scope, sort = "name", desc = false))
-                PagedGrid(vm, 140.dp, header = tabRow, key = { it.id }) { g -> GroupTile(g, { nav.group(g.id) }) }
+                PagedGrid(vm, gridState = grid, contentPadding = pad, minCellWidth = 140.dp, header = tabRow, key = { it.id }) { g -> GroupTile(g, { nav.group(g.id) }) }
             }
             DetailTab.Markers -> {
                 val vm = rememberMarkers("d-mk:$key", ListQuery(scope = scope, sort = "created_at"))
-                PagedGrid(vm, 200.dp, header = tabRow, key = { it.id }) { m -> MarkerCard(m, { m.scene?.let { s -> nav.scene(s.id, m.seconds) } }) }
+                PagedGrid(vm, gridState = grid, contentPadding = pad, minCellWidth = 200.dp, header = tabRow, key = { it.id }) { m -> MarkerCard(m, { m.scene?.let { s -> nav.scene(s.id, m.seconds) } }) }
             }
         }
     }

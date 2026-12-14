@@ -1,6 +1,38 @@
 package com.mennoxos.stash.ui.screens
 
 import android.app.Application
+import android.content.Intent
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.mennoxos.stash.ui.components.ActionButton
+import com.mennoxos.stash.ui.components.Badge
+import com.mennoxos.stash.ui.components.ChipScroller
+import com.mennoxos.stash.ui.components.EntityTile
+import com.mennoxos.stash.ui.components.SharedKeys
+import com.mennoxos.stash.ui.components.appear
+import com.mennoxos.stash.ui.components.pressable
+import com.mennoxos.stash.ui.components.sharedMedia
 import android.content.pm.ActivityInfo
 import android.util.Rational
 import androidx.activity.compose.BackHandler
@@ -75,7 +107,6 @@ import com.mennoxos.stash.data.Marker
 import com.mennoxos.stash.data.Scene
 import com.mennoxos.stash.data.Scope
 import com.mennoxos.stash.data.Sorts
-import com.mennoxos.stash.data.StatsEntity
 import com.mennoxos.stash.data.Tag
 import com.mennoxos.stash.player.SpriteSheet
 import com.mennoxos.stash.player.Sprites
@@ -104,7 +135,6 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
     val scene = MutableStateFlow<Scene?>(null)
     val error = MutableStateFlow<String?>(null)
     val sprites = MutableStateFlow<SpriteSheet?>(null)
-    val myStats = MutableStateFlow<StatsEntity?>(null)
     val related = MutableStateFlow<List<Scene>>(emptyList())
     val player = StashPlayer(app, source = "player")
     private var loadedId: String? = null
@@ -121,7 +151,6 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
                 val start = startAt ?: if (settings.resumePlayback) (s.resume_time ?: 0.0).let { if (s.duration > 0 && it > s.duration - 5) 0.0 else it } else 0.0
                 player.load(s, start, play = settings.autoplay, preferDirect = settings.preferDirect)
                 launch { sprites.value = Sprites.load(s.paths.vtt, s.paths.sprite) }
-                launch { if (c.stats.available == true) myStats.value = runCatching { c.stats.entity("scene", s.id) }.getOrNull() }
                 launch {
                     val p = s.performers.firstOrNull()
                     val scope = when {
@@ -183,12 +212,15 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
     val scene by vm.scene.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val sprites by vm.sprites.collectAsStateWithLifecycle()
+    val related by vm.related.collectAsStateWithLifecycle()
     val pstate by vm.player.state.collectAsStateWithLifecycle()
     val settings by StashApp.container.settings.collectAsStateWithLifecycle()
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val config = LocalConfiguration.current
     val landscape = config.screenWidthDp > config.screenHeightDp
     val view = LocalView.current
+    // The card this scene was opened from morphs into the player.
+    val sharedKey = remember(id) { SharedKeys.take("scene", id) }
 
     // Fullscreen: hide system bars, and turn the phone for landscape videos.
     val immersive = fullscreen || landscape || activity.inPip
@@ -199,7 +231,11 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
             ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             ctl.hide(WindowInsetsCompat.Type.systemBars())
         } else ctl.show(WindowInsetsCompat.Type.systemBars())
-        onDispose { ctl.show(WindowInsetsCompat.Type.systemBars()) }
+        onDispose {
+            ctl.show(WindowInsetsCompat.Type.systemBars())
+            // Brightness set by the swipe gesture only lasts while watching.
+            window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        }
     }
     DisposableEffect(fullscreen, pstate.videoWidth, pstate.videoHeight) {
         if (fullscreen) {
@@ -220,18 +256,38 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
 
     val s = scene
     if (s == null) {
-        Box(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (error != null) ErrorBox(error!!, onRetry = null) else LoadingBox()
+        Column(Modifier.fillMaxSize().background(Matte.colors.bg)) {
+            Box(Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().aspectRatio(16f / 9f).sharedMedia(sharedKey)) {
+                if (error == null) LoadingBox()
+            }
+            if (error != null) ErrorBox(error!!, onRetry = null)
         }
         return
     }
 
+    val next = related.firstOrNull()
     val playerView: @Composable (Modifier) -> Unit = { m ->
-        StashVideoPlayer(
-            player = vm.player, title = s.displayTitle, markers = s.scene_markers, sprites = sprites,
-            fullscreen = immersive, onFullscreen = { fullscreen = it }, onBack = { if (fullscreen) fullscreen = false else nav.back() },
-            seekSeconds = settings.seekSeconds, modifier = m, minimal = activity.inPip,
-        )
+        Box(m) {
+            StashVideoPlayer(
+                player = vm.player, title = s.displayTitle, markers = s.scene_markers, sprites = sprites,
+                fullscreen = immersive, onFullscreen = { fullscreen = it }, onBack = { if (fullscreen) fullscreen = false else nav.back() },
+                seekSeconds = settings.seekSeconds, modifier = Modifier.fillMaxSize(), minimal = activity.inPip,
+                upNext = next, onNext = next?.let { n -> { nav.replaceScene(n.id) } },
+            )
+            // Poster until the first frame, so the open animation lands on a picture, not black.
+            val started = pstate.position > 0 || pstate.isPlaying || pstate.error != null
+            AnimatedVisibility(!started, enter = fadeIn(), exit = fadeOut(tween(400)), modifier = Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    StashImage(s.paths.screenshot, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    if (pstate.buffering || !settings.autoplay) {
+                        Box(Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color(0x66000000)).clickable { vm.player.togglePlay() }, contentAlignment = Alignment.Center) {
+                            if (pstate.buffering) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
+                            else Icon(Icons.Rounded.PlayArrow, "Play", tint = Color.White, modifier = Modifier.size(40.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (immersive) {
@@ -244,7 +300,7 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
         val maxPlayerH = maxHeight * 0.62f
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.background(Color.Black).statusBarsPadding()) {
-                playerView(Modifier.fillMaxWidth().aspectRatio(aspect.coerceAtLeast(0.5f)).heightIn(max = maxPlayerH))
+                playerView(Modifier.fillMaxWidth().aspectRatio(aspect.coerceAtLeast(0.5f)).heightIn(max = maxPlayerH).sharedMedia(sharedKey))
             }
             SceneDetails(s, vm, nav)
         }
@@ -254,112 +310,131 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
 @Composable
 private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
     val c = Matte.colors
-    val myStats by vm.myStats.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val related by vm.related.collectAsStateWithLifecycle()
+    val ps by vm.player.state.collectAsStateWithLifecycle()
     var markerDialog by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    var showFile by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
-            Column(Modifier.padding(16.dp)) {
-                Text(s.displayTitle, style = MaterialTheme.typography.titleLarge, color = c.textStrong)
-                val sub = listOfNotNull(s.studio?.name, Fmt.date(s.date).takeIf { it.isNotEmpty() }, s.code).joinToString(" · ")
-                if (sub.isNotEmpty()) Text(sub, color = c.muted, modifier = Modifier.clickable(enabled = s.studio != null) { s.studio?.let { nav.studio(it.id) } })
-                Spacer(Modifier.height(4.dp))
-                val f = s.file
-                Text(
-                    listOfNotNull(
-                        Fmt.duration(s.duration), f?.let { Fmt.resolution(it.width, it.height) }, f?.video_codec?.uppercase(),
-                        (s.play_count ?: 0).takeIf { it > 0 }?.let { "$it plays" }, s.last_played_at?.let { "watched ${Fmt.agoIso(it)} ago" },
-                    ).joinToString(" · "),
-                    color = c.muted, fontSize = 12.sp,
-                )
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                RatingStars(s.rating100, vm::rate, size = 22.dp)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { vm.addO(false) }, enabled = (s.o_counter ?: 0) > 0) { Icon(Icons.Outlined.RemoveCircleOutline, "Remove O", tint = c.muted) }
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).appear(0)) {
+                Text(s.displayTitle, style = MaterialTheme.typography.headlineSmall, color = c.textStrong)
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Favorite, null, tint = c.like, modifier = Modifier.size(18.dp))
-                    Text(" ${s.o_counter ?: 0}", color = c.text)
+                    s.studio?.let { st ->
+                        Text(st.name, color = c.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { nav.studio(st.id) })
+                        Text("  ·  ", color = c.muted)
+                    }
+                    Text(listOfNotNull(Fmt.date(s.date).takeIf { it.isNotEmpty() }, s.code).joinToString(" · "), color = c.muted, maxLines = 1)
                 }
-                IconButton(onClick = { vm.addO(true) }) { Icon(Icons.Outlined.AddCircleOutline, "Add O", tint = c.text) }
-                IconButton(onClick = vm::toggleOrganized) {
-                    Icon(if (s.organized) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle, "Organized", tint = if (s.organized) c.good else c.muted)
-                }
-            }
-        }
-        if (s.performers.isNotEmpty()) {
-            item { SectionHeader("Performers") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    items(s.performers, key = { it.id }) { p -> PerformerAvatarTile(p.name, p.image_path, { nav.performer(p.id) }, size = 64.dp) }
-                }
-            }
-        }
-        if (s.tags.isNotEmpty()) {
-            item {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    ChipFlow { s.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
+                Spacer(Modifier.height(10.dp))
+                val f = s.file
+                ChipScroller(contentPadding = PaddingValues(0.dp)) {
+                    MetaPill(Fmt.duration(s.duration))
+                    f?.let { Fmt.resolution(it.width, it.height).takeIf { r -> r.isNotEmpty() }?.let { r -> MetaPill(r.lowercase().replace("k", "K"), accent = r.contains("K")) } }
+                    f?.video_codec?.let { MetaPill(it.uppercase()) }
+                    (s.play_count ?: 0).takeIf { it > 0 }?.let { MetaPill("$it plays") }
+                    s.last_played_at?.let { MetaPill("watched ${Fmt.agoIso(it)} ago") }
                 }
             }
         }
         item {
-            SectionHeader("Markers", action = "Add at ${Fmt.durationMs(vm.player.exo.currentPosition)}", onAction = { markerDialog = true })
-        }
-        if (s.scene_markers.isNotEmpty()) {
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(s.scene_markers.sortedBy { it.seconds }, key = { it.id }) { m -> MarkerChip(m) { vm.player.seekTo((m.seconds * 1000).toLong()); vm.player.exo.play() } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp).appear(1), horizontalArrangement = Arrangement.SpaceEvenly) {
+                ActionButton(Icons.Rounded.Favorite, (s.o_counter ?: 0).let { n -> if (n > 0) "$n O" else "Add O" }, tint = c.like, active = (s.o_counter ?: 0) > 0) { vm.addO(true) }
+                ActionButton(Icons.Rounded.CheckCircle, if (s.organized) "Organized" else "Organize", tint = c.good, active = s.organized) { vm.toggleOrganized() }
+                ActionButton(Icons.Rounded.BookmarkAdd, "Marker") { markerDialog = true }
+                ActionButton(Icons.Rounded.Bolt, "Shorts") {
+                    val p = s.performers.firstOrNull()
+                    when {
+                        p != null -> nav.shorts(Scope("performer", p.id, p.name))
+                        s.studio != null -> nav.shorts(Scope("studio", s.studio.id, s.studio.name))
+                        else -> nav.shorts(Scope())
+                    }
+                }
+                ActionButton(Icons.Rounded.Share, "Share") {
+                    val url = StashApp.container.server.value?.url?.trimEnd('/')?.let { "$it/scenes/${s.id}" } ?: return@ActionButton
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))
                 }
             }
         }
-        myStats?.let { st ->
-            item {
-                SectionHeader("Your stats")
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.mennoxos.stash.ui.components.StatTile(st.overview.plays.coerceAtLeast(st.overview.sessions).toString() + "×", "Watched", Modifier.weight(1f))
-                    com.mennoxos.stash.ui.components.StatTile(Fmt.longDuration(st.overview.secs), "Total time", Modifier.weight(1f))
-                    com.mennoxos.stash.ui.components.StatTile(st.overview.avg_coverage?.let { "${(it * 100).toInt()}%" } ?: "–", "Avg watched", Modifier.weight(1f))
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(c.surface).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your rating", color = c.muted, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                RatingStars(s.rating100, vm::rate, size = 22.dp)
+                if ((s.o_counter ?: 0) > 0) {
+                    IconButton(onClick = { vm.addO(false) }) { Icon(Icons.Outlined.RemoveCircleOutline, "Remove an O", tint = c.muted) }
                 }
             }
         }
         if (!s.details.isNullOrBlank()) {
             item {
-                Column(Modifier.padding(16.dp).clickable { expanded = !expanded }) {
-                    Text(s.details, color = c.text, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.fillMaxWidth().padding(16.dp).animateContentSize().clickable { expanded = !expanded }) {
+                    Text(s.details, color = c.text, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                    Text(if (expanded) "Less" else "More", color = c.accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+        if (s.performers.isNotEmpty()) {
+            item { SectionHeader("Cast") }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    itemsIndexed(s.performers, key = { _, it -> it.id }) { i, p -> Box(Modifier.appear(i)) { PerformerAvatarTile(p.name, p.image_path, { nav.performer(p.id) }, size = 68.dp) } }
+                }
+            }
+        }
+        if (s.tags.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    ChipFlow { s.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
+                }
+            }
+        }
+        if (s.scene_markers.isNotEmpty()) {
+            item { SectionHeader("Markers", action = "Add", onAction = { markerDialog = true }) }
+            item {
+                val now = ps.position / 1000.0
+                val sorted = s.scene_markers.sortedBy { it.seconds }
+                val current = sorted.lastOrNull { it.seconds <= now + 0.5 }?.id
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(sorted, key = { it.id }) { m -> MarkerChip(m, active = m.id == current) { vm.player.seekTo((m.seconds * 1000).toLong()); vm.player.exo.play() } }
+                }
+            }
+        }
+        if (related.isNotEmpty()) {
+            val who = s.performers.firstOrNull()?.name ?: s.studio?.name ?: ""
+            item { SectionHeader("More with $who") }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    itemsIndexed(related, key = { _, it -> it.id }) { i, r -> Box(Modifier.appear(i)) { SceneRowCard(r, { nav.scene(r.id) }, width = 230.dp, origin = "related") } }
                 }
             }
         }
         if (s.galleries.isNotEmpty() || s.groups.isNotEmpty()) {
             item { SectionHeader("Galleries and groups") }
             item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(s.galleries, key = { "g" + it.id }) { g ->
-                        com.mennoxos.stash.ui.components.EntityTile(g.title ?: "Gallery", g.paths.cover, { nav.gallery(g.id) }, Modifier.width(130.dp), aspect = 4f / 5f, subtitle = "${g.image_count} images")
+                        EntityTile(g.title ?: "Gallery", g.paths.cover, { nav.gallery(g.id) }, Modifier.width(140.dp), aspect = 4f / 5f, subtitle = "${g.image_count} images")
                     }
                     items(s.groups.mapNotNull { it.group }, key = { "m" + it.id }) { g ->
-                        com.mennoxos.stash.ui.components.EntityTile(g.name, g.image_path, { nav.group(g.id) }, Modifier.width(130.dp), aspect = 2f / 3f)
+                        EntityTile(g.name, g.image_path, { nav.group(g.id) }, Modifier.width(140.dp), aspect = 2f / 3f)
                     }
                 }
             }
         }
-        if (related.isNotEmpty()) {
-            val who = s.performers.firstOrNull()?.name ?: s.studio?.name ?: ""
-            item {
-                SectionHeader("More with $who", action = "Shorts", onAction = {
-                    val p = s.performers.firstOrNull()
-                    nav.shorts(if (p != null) Scope("performer", p.id, p.name) else Scope("studio", s.studio!!.id, s.studio.name))
-                })
-            }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(related, key = { it.id }) { r -> SceneRowCard(r, { nav.scene(r.id) }, width = 220.dp) }
+        item {
+            Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).animateContentSize()) {
+                Row(Modifier.fillMaxWidth().clickable { showFile = !showFile }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Info, null, tint = c.muted, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("File and playback", color = c.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    val rot by animateFloatAsState(if (showFile) 180f else 0f, label = "chev")
+                    Icon(Icons.Rounded.ExpandMore, null, tint = c.muted, modifier = Modifier.graphicsLayer { rotationZ = rot })
                 }
+                if (showFile) FileInfo(s, ps.streamLabel)
             }
         }
-        item { FileInfo(s, vm) }
     }
     if (markerDialog) {
         val at = vm.player.exo.currentPosition / 1000.0
@@ -368,35 +443,38 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
 }
 
 @Composable
-private fun MarkerChip(m: Marker, onClick: () -> Unit) {
+private fun MetaPill(text: String, accent: Boolean = false) {
     val c = Matte.colors
-    MatteCard(Modifier.width(150.dp), onClick = onClick) {
-        Column {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                StashImage(m.screenshot, Modifier.fillMaxSize())
-                com.mennoxos.stash.ui.components.Badge(Fmt.duration(m.seconds), Modifier.align(Alignment.BottomEnd).padding(4.dp))
-            }
-            Text(m.title.ifBlank { m.primary_tag?.name ?: "" }, color = c.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+    Text(
+        text, color = if (accent) c.onAccent else c.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (accent) c.accent else c.surface2).padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun MarkerChip(m: Marker, active: Boolean, onClick: () -> Unit) {
+    val c = Matte.colors
+    val border by animateColorAsState(if (active) c.accent else Color.Transparent, label = "markerBorder")
+    Column(Modifier.width(160.dp).pressable(onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).border(2.dp, border, RoundedCornerShape(12.dp))) {
+            StashImage(m.screenshot, Modifier.fillMaxSize())
+            Badge(Fmt.duration(m.seconds), Modifier.align(Alignment.BottomEnd).padding(6.dp))
         }
+        Text(m.title.ifBlank { m.primary_tag?.name ?: "" }, color = if (active) c.accent else c.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp))
     }
 }
 
 @Composable
-private fun FileInfo(s: Scene, vm: SceneViewModel) {
-    val c = Matte.colors
+private fun FileInfo(s: Scene, playing: String) {
     val f = s.file ?: return
-    val ps by vm.player.state.collectAsStateWithLifecycle()
-    Column(Modifier.padding(16.dp)) {
-        HorizontalDivider(color = c.border)
-        Spacer(Modifier.height(8.dp))
-        Text("File", color = c.muted, style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         f.path?.let { KeyValue("Path", it) }
         KeyValue("Size", Fmt.size(f.size?.toDouble()))
         KeyValue("Video", listOfNotNull(f.video_codec, "${f.width}×${f.height}", f.frame_rate?.let { "%.2f fps".format(it) }).joinToString(" · "))
         KeyValue("Audio", f.audio_codec ?: "–")
         f.bit_rate?.let { KeyValue("Bitrate", "%.1f Mbps".format(it / 1_000_000.0)) }
-        KeyValue("Playing", ps.streamLabel.ifEmpty { "–" })
+        KeyValue("Playing", playing.ifEmpty { "–" })
     }
 }
 

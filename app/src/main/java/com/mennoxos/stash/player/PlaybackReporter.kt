@@ -1,12 +1,9 @@
 package com.mennoxos.stash.player
 
-import android.os.Build
 import android.util.Log
 import com.mennoxos.stash.StashApp
-import com.mennoxos.stash.data.PlayEvent
 import com.mennoxos.stash.data.Scene
 import com.mennoxos.stash.data.StashRepository
-import com.mennoxos.stash.data.StatsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -16,12 +13,9 @@ import kotlinx.coroutines.withContext
  * Sends what was watched back to the server:
  *  - Stash itself: resume point and play duration (sceneSaveActivity), and one play (sceneAddPlay)
  *    once the session counts, so Continue watching and play counts match the web UI.
- *  - The Stash Stats plugin, when installed: the full session (ranges, coverage, loops, device),
- *    in the same format its web tracker records, under the same id while it grows.
  */
 class PlaybackReporter(
     private val repo: StashRepository,
-    private val stats: StatsRepository,
     private val scope: CoroutineScope,
 ) {
     private class Live(
@@ -31,17 +25,9 @@ class PlaybackReporter(
         var savedSecs: Double = 0.0,
         var playAdded: Boolean = false,
         var lastActivity: Long = 0,
-        var lastStats: Long = 0,
-        var sentItem: Boolean = false,
     )
 
     private var live: Live? = null
-
-    private fun deviceName(): String {
-        val custom = StashApp.container.settings.value.deviceName
-        if (custom.isNotBlank()) return custom
-        return "Android · ${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(60)
-    }
 
     fun start(scene: Scene, positionSec: Double, source: String) {
         stop()
@@ -63,17 +49,12 @@ class PlaybackReporter(
             l.lastActivity = now
             flushActivity(l, final = false)
         }
-        if (now - l.lastStats > 10_000 && l.session.counts()) {
-            l.lastStats = now
-            flushStats(l)
-        }
     }
 
     fun stop() {
         val l = live ?: return
         live = null
         flushActivity(l, final = true)
-        if (l.session.counts()) flushStats(l)
     }
 
     private fun flushActivity(l: Live, final: Boolean) {
@@ -88,24 +69,6 @@ class PlaybackReporter(
         scope.launch {
             withContext(NonCancellable) {
                 runCatching { repo.saveActivity(s.sceneId, resume, delta.coerceAtLeast(0.0)) }.onFailure { Log.w(TAG, "saveActivity", it) }
-            }
-        }
-    }
-
-    private fun flushStats(l: Live) {
-        val settings = StashApp.container.settings.value
-        if (!settings.trackStats || stats.available != true) return
-        val s = l.session
-        val ev = PlayEvent(
-            id = s.id, sceneId = s.sceneId, start = s.start, end = s.end, secs = s.secs, pos0 = s.pos0, pos1 = s.pos1,
-            duration = s.duration, ranges = s.ranges(), completed = s.completed(), seeks = s.seeks, plays = 1 + s.loops,
-            rate = s.rate, source = l.source, device = deviceName(),
-        )
-        val items = if (!l.sentItem) listOf(l.scene) else emptyList()
-        l.sentItem = true
-        scope.launch {
-            withContext(NonCancellable) {
-                runCatching { stats.record(listOf(ev), items) }.onFailure { Log.w(TAG, "stats record", it); l.sentItem = false }
             }
         }
     }

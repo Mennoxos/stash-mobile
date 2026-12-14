@@ -1,5 +1,16 @@
 package com.mennoxos.stash.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material3.Button
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.mennoxos.stash.ui.components.DetailFrame
+import com.mennoxos.stash.ui.components.DetailHero
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mennoxos.stash.StashApp
 import com.mennoxos.stash.data.Scope
-import com.mennoxos.stash.data.StatsEntity
 import com.mennoxos.stash.data.TagRef
 import com.mennoxos.stash.ui.components.ChipFlow
 import com.mennoxos.stash.ui.components.ErrorBox
@@ -72,7 +82,6 @@ fun EntityScreen(nav: Nav, kind: String, id: String) {
     val scope = rememberCoroutineScope()
     var h by remember { mutableStateOf<EntityHeader?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var stats by remember { mutableStateOf<StatsEntity?>(null) }
     LaunchedEffect(kind, id) {
         try {
             h = when (kind) {
@@ -92,70 +101,56 @@ fun EntityScreen(nav: Nav, kind: String, id: String) {
                 }
             } ?: run { error = "Not found"; null }
         } catch (e: Exception) { error = e.message }
-        if (StashApp.container.stats.available == true) stats = runCatching { StashApp.container.stats.entity(kind, id) }.getOrNull()
     }
     val head = h
-    MatteScaffold(head?.name ?: "", onBack = { nav.back() }, actions = {
+    val grid = rememberLazyGridState()
+    DetailFrame(head?.name ?: "", grid, onBack = { nav.back() }, actions = {
         val fav = head?.favorite
         if (fav != null) IconButton(onClick = {
             h = head.copy(favorite = !fav)
             scope.launch { runCatching { if (kind == "studio") repo.favoriteStudio(id, !fav) else repo.favoriteTag(id, !fav) } }
-        }) { Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", tint = if (fav) c.like else c.text) }
-    }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when {
-                head == null && error != null -> ErrorBox(error!!)
-                head == null -> LoadingBox()
-                else -> {
-                    val sc = Scope(kind, id, head.name)
-                    val tabs = when (kind) {
-                        "studio" -> listOf(DetailTab.Scenes, DetailTab.Performers, DetailTab.Galleries, DetailTab.Images, DetailTab.Groups)
-                        "tag" -> listOf(DetailTab.Scenes, DetailTab.Performers, DetailTab.Markers, DetailTab.Images, DetailTab.Galleries, DetailTab.Groups)
-                        else -> listOf(DetailTab.Scenes)
+        }) { Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", tint = if (fav) c.like else Color.White) }
+    }) {
+        when {
+            head == null && error != null -> ErrorBox(error!!)
+            head == null -> LoadingBox()
+            else -> {
+                val sc = Scope(kind, id, head.name)
+                val tabs = when (kind) {
+                    "studio" -> listOf(DetailTab.Scenes, DetailTab.Performers, DetailTab.Galleries, DetailTab.Images, DetailTab.Groups)
+                    "tag" -> listOf(DetailTab.Scenes, DetailTab.Performers, DetailTab.Markers, DetailTab.Images, DetailTab.Galleries, DetailTab.Groups)
+                    else -> listOf(DetailTab.Scenes)
+                }
+                DetailTabs(nav, sc, tabs, grid) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        DetailHero(head.image, head.name, head.counts, height = if (kind == "group") 460.dp else 300.dp, logo = kind == "studio")
                     }
-                    DetailTabs(nav, sc, tabs) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (head.image != null) {
-                                        Box(Modifier.size(if (kind == "group") 110.dp else 96.dp).clip(RoundedCornerShape(6.dp))) {
-                                            StashImage(head.image, Modifier.fillMaxSize(), contentScale = if (kind == "studio") ContentScale.Fit else ContentScale.Crop)
-                                        }
-                                        Spacer(Modifier.width(14.dp))
-                                    }
-                                    Column(Modifier.weight(1f)) {
-                                        Text(head.name, style = MaterialTheme.typography.headlineSmall, color = c.textStrong)
-                                        Text(head.counts, color = c.muted, fontSize = 12.sp)
-                                        Spacer(Modifier.height(6.dp))
-                                        FilledTonalButton(onClick = { nav.shorts(sc) }) { Icon(Icons.Outlined.Swipe, null, Modifier.padding(end = 6.dp)); Text("Shorts") }
-                                    }
-                                }
-                                head.details?.takeIf { it.isNotBlank() }?.let {
-                                    Spacer(Modifier.height(8.dp)); Text(it, color = c.text, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                                }
-                                val go: (String) -> Unit = { tid -> if (kind == "studio") nav.studio(tid) else nav.tag(tid) }
-                                if (head.parents.isNotEmpty()) {
-                                    Spacer(Modifier.height(10.dp)); Text(head.parentLabel, color = c.muted, fontSize = 12.sp); Spacer(Modifier.height(4.dp))
-                                    ChipFlow { head.parents.forEach { t -> MatteChip(t.name, onClick = { go(t.id) }) } }
-                                }
-                                if (head.children.isNotEmpty()) {
-                                    Spacer(Modifier.height(10.dp)); Text(if (kind == "studio") "Sub-studios" else "Sub-tags", color = c.muted, fontSize = 12.sp); Spacer(Modifier.height(4.dp))
-                                    ChipFlow { head.children.forEach { t -> MatteChip(t.name, onClick = { go(t.id) }) } }
-                                }
-                                if (head.tags.isNotEmpty()) {
-                                    Spacer(Modifier.height(10.dp))
-                                    ChipFlow { head.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
-                                }
-                                stats?.let { st ->
-                                    Spacer(Modifier.height(12.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        StatTile(Fmt.longDuration(st.overview.secs), "You watched", Modifier.weight(1f))
-                                        StatTile(st.overview.sessions.toString(), "Sessions", Modifier.weight(1f))
-                                        StatTile(st.rank.rank?.let { "#$it" } ?: "–", "Rank of ${st.rank.of}", Modifier.weight(1f))
-                                    }
-                                }
-                                Spacer(Modifier.height(4.dp))
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column {
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = { nav.shorts(sc) }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp)) {
+                                Icon(Icons.Rounded.Bolt, null, Modifier.padding(end = 6.dp)); Text("Watch as Shorts", fontWeight = FontWeight.Bold)
                             }
+                            head.details?.takeIf { it.isNotBlank() }?.let {
+                                var more by remember { mutableStateOf(false) }
+                                Spacer(Modifier.height(12.dp))
+                                Text(it, color = c.text, maxLines = if (more) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.animateContentSize().clickable { more = !more })
+                            }
+                            val go: (String) -> Unit = { tid -> if (kind == "studio") nav.studio(tid) else nav.tag(tid) }
+                            if (head.parents.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp)); Text(head.parentLabel, color = c.muted, style = MaterialTheme.typography.labelLarge); Spacer(Modifier.height(6.dp))
+                                ChipFlow { head.parents.forEach { t -> MatteChip(t.name, onClick = { go(t.id) }) } }
+                            }
+                            if (head.children.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp)); Text(if (kind == "studio") "Sub-studios" else "Sub-tags", color = c.muted, style = MaterialTheme.typography.labelLarge); Spacer(Modifier.height(6.dp))
+                                ChipFlow { head.children.forEach { t -> MatteChip(t.name, onClick = { go(t.id) }) } }
+                            }
+                            if (head.tags.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                ChipFlow { head.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
+                            }
+                            Spacer(Modifier.height(4.dp))
                         }
                     }
                 }

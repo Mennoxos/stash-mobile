@@ -70,7 +70,7 @@ class ScreensTest {
 
     @Test fun walkThroughScreens() {
         rule.mainClock.autoAdvance = true
-        waitText("Connect to Stash")
+        waitText("Welcome to Stash")
         shot("01-login")
         rule.onNode(hasSetTextAction() and hasText("http://")).performTextReplacement(mock.baseUrl)
         rule.onNodeWithText("Connect").click()
@@ -90,9 +90,23 @@ class ScreensTest {
         settle(2000)
         shot("05-shorts")
 
-        tab("Social")
-        waitText("Golden hour")
-        shot("06-social")
+        StashApp.container.redgifs.baseUrl = mock.baseUrl + "/rg"
+        // The RedGifs chip sits off-screen at the end of the source row; pick it the way the chip does.
+        kotlinx.coroutines.runBlocking { StashApp.container.prefs.update { it.copy(shortsSource = "redgifs") } }
+        settle(600)
+        waitText("@sunsetclips")
+        shot("06-redgifs")
+        rule.onNodeWithContentDescription("Search RedGifs").click()
+        shot("06b-redgifs-search")
+        rule.onNodeWithText("Cancel").click()
+        rule.onAllNodesWithText("@sunsetclips").onFirst().click()
+        waitText("+ Follow")
+        shot("06c-redgifs-creator")
+        assertTrue(mock.redgifsCalls.any { it.startsWith("/v2/users/sunsetclips/search") })
+        rule.onNodeWithText("+ Follow").click()
+        waitText("Following 1")
+        kotlinx.coroutines.runBlocking { StashApp.container.prefs.update { it.copy(shortsSource = "short") } }
+        settle(600)
 
         tab("Library")
         shot("07-library")
@@ -105,13 +119,9 @@ class ScreensTest {
         rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
         rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
 
-        rule.onNodeWithText("Stats").click()
-        waitText("Time watched")
-        shot("10-stats")
-        rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
-
-        rule.onNodeWithText("Settings").click()
-        waitText("Palette")
+        tab("Home")
+        rule.onNodeWithContentDescription("Settings").click()
+        waitText("Background")
         shot("11-settings")
 
         assertTrue(mock.queries.any { "findScenes" in it })

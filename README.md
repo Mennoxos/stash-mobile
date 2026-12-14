@@ -1,24 +1,23 @@
 # Stash Mobile
 
-A native Android client for [Stash](https://github.com/stashapp/stash), styled after the **Matte Stash** plugin and wired into the **Stash Stats** and **Stash Social** plugins.
+A native Android client for [Stash](https://github.com/stashapp/stash), built for phones: a dark, animated, mobile-first design with a TikTok-style Shorts feed.
 
 <p>
 <img src="docs/screenshots/02-home.png" width="180">
 <img src="docs/screenshots/04-scene.png" width="180">
 <img src="docs/screenshots/05-shorts.png" width="180">
-<img src="docs/screenshots/06-social.png" width="180">
+<img src="docs/screenshots/09-performer.png" width="180">
 </p>
 
 ## Features
 
 - **Full library**: scenes, performers, studios, tags, groups, galleries, images and markers, with sorting, filters (rating, resolution, duration, organized, favourites, watched), infinite scroll and pull to refresh.
-- **Home**: library stats, "your week" from Stash Stats, continue watching, recently added, favourite performers, recently played, unwatched, top rated and random picks.
-- **Stable player** (Media3/ExoPlayer): direct play when the device can decode the file, automatic fallback to HLS → DASH → MP4 → WebM transcodes on errors, network retries, decoder fallback, resume position, double-tap seek, speed, loop, zoom, marker ticks and sprite previews on the seek bar, fullscreen and picture-in-picture.
-- **Shorts**: a vertical, TikTok-style feed with a pre-buffered player pool. Sources: short clips, vertical videos, everything, markers, unwatched, favourites, a tag, or Social posts. Double-tap to like, O counter, rating, mute and open-full.
-- **Scene page**: rating, O count, organized, performers, tags, markers (add one at the current time), your watch stats, galleries, groups and "more with" rows.
-- **Matte look**: palettes (matte, oled, slate, warm, forest), accents, density, font style, reduce motion, blur. Can follow the Matte Stash plugin settings on your server.
-- **Stash Stats**: plays are reported with the plugin's `record` operation (same event format as the web plugin), plus a stats dashboard with activity, week/hour grid, top performers/tags/studios and history.
-- **Stash Social**: feed, stories, likes and comments, read from and written to the Social plugin's store.
+- **Home**: a swipeable featured hero, continue watching (with time left), recently added, favourite performers, unwatched, browse by tag, top rated, recently played and random picks.
+- **Stable player** (Media3/ExoPlayer): direct play when the device can decode the file, automatic fallback to HLS → DASH → MP4 → WebM transcodes on errors, network retries, decoder fallback, resume position, fullscreen and picture-in-picture.
+- **Player controls**: double-tap the sides to skip (taps add up), press and hold for 2× (configurable), swipe sideways to scrub with sprite previews, swipe up/down for brightness (left) and volume (right) in fullscreen, marker chapters with previous/next, a control lock, speed and stream picker, loop, zoom, and an up-next countdown when a scene ends.
+- **Shorts**: a vertical, TikTok-style feed with a pre-buffered player pool. Sources: short clips, vertical videos, everything, markers, unwatched, favourites or a tag. Double-tap to like, O counter, rating, mute and open-full.
+- **Scene page**: rating, O count, organized, performers, tags, markers (add one at the current time), galleries, groups and "more with" rows.
+- **Look and feel**: Midnight, OLED, Graphite, Ocean and Plum backgrounds, seven accents, spacing and grid options, privacy blur. Cards morph into the player when opened, pages slide, buttons spring, lists load with shimmer placeholders; reduce motion and haptics can be turned off.
 - Stash's own play count, O history and resume time are updated too.
 - Global search with recent searches, random scene, image viewer with zoom and swipe.
 
