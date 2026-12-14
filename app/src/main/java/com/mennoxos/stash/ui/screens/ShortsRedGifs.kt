@@ -118,7 +118,7 @@ internal fun RedGifsShortPage(
     val muted = settings.shortsMuted
 
     ShortFrame(item, player, active, onDoubleTap = { setSaved(g.id, true) }, onEnded = onEnded) {
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (user != null) CreatorBubble(user, following, onOpen = { openCreator(user) }, onFollow = { toggleFollow(user) })
             RailButton(if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (saved) "Saved" else "Save", if (saved) c.like else Color.White) { setSaved(g.id, !saved) }
             val done = item.key in downloaded

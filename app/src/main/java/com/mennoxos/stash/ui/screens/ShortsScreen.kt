@@ -1,5 +1,25 @@
 package com.mennoxos.stash.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import com.mennoxos.stash.ui.components.pressable
+import com.mennoxos.stash.ui.components.rememberHaptics
+import com.mennoxos.stash.ui.theme.Motion
+
 import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -219,17 +239,26 @@ private fun emptyText(redgifs: Boolean, s: AppSettings) = when {
     else -> "No clips found."
 }
 
-/** A source chip in the top bar; the selected one scrolls itself into view. */
+/** A source tab in the top bar: bold with an accent bar under it when selected; it scrolls itself into view. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TopChip(label: String, on: Boolean, onClick: () -> Unit) {
     val bring = remember { BringIntoViewRequester() }
     LaunchedEffect(on) { if (on) runCatching { bring.bringIntoView() } }
-    Text(label, color = if (on) Color.White else Color(0xAAFFFFFF), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-        modifier = Modifier.bringIntoViewRequester(bring).clip(RoundedCornerShape(50)).then(
-            Modifier.pointerInput(label) { detectTapGestures { onClick() } },
-        ).padding(horizontal = 10.dp, vertical = 6.dp))
+    val bar by animateDpAsState(if (on) 18.dp else 0.dp, Motion.bouncy(), label = "tabBar")
+    val alpha by animateFloatAsState(if (on) 1f else 0.65f, label = "tabAlpha")
+    Column(
+        Modifier.bringIntoViewRequester(bring).clip(RoundedCornerShape(12.dp)).pressable(onClick, pressedScale = 0.9f).padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(label, color = Color.White.copy(alpha = alpha), fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium, fontSize = 15.sp, style = TextStyle(shadow = OverlayShadow))
+        Spacer(Modifier.height(3.dp))
+        Box(Modifier.width(bar).height(3.dp).clip(CircleShape).background(Matte.colors.accent))
+    }
 }
+
+/** Soft shadow that keeps white text readable on bright video. */
+internal val OverlayShadow = Shadow(Color(0x99000000), Offset(0f, 2f), 6f)
 
 /** Returns a function that downloads a short, asking for storage permission first on Android 9 and older. */
 @Composable
@@ -283,6 +312,8 @@ internal fun ShortFrame(
     val state by player.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var paused by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
+    val haptic = rememberHaptics()
     val heart = remember { Animatable(0f) }
     var heartAt by remember { mutableStateOf(Offset.Zero) }
     val loaded = player.tag == item.key
@@ -298,10 +329,18 @@ internal fun ShortFrame(
         Modifier.fillMaxSize().background(Color.Black).pointerInput(item.key) {
             detectTapGestures(
                 onTap = { if (state.error != null) player.retry() else { player.togglePlay(); paused = !player.exo.playWhenReady } },
+                onLongPress = {
+                    if (state.isPlaying) { holding = true; player.setSpeed(2f); haptic(HapticFeedbackType.LongPress) }
+                },
+                onPress = {
+                    tryAwaitRelease()
+                    if (holding) { holding = false; player.setSpeed(1f) }
+                },
                 onDoubleTap = { o ->
                     heartAt = o
+                    haptic(HapticFeedbackType.LongPress)
                     onDoubleTap()
-                    scope.launch { heart.snapTo(1f); heart.animateTo(0f, tween(700)) }
+                    scope.launch { heart.snapTo(1f); heart.animateTo(0f, tween(900)) }
                 },
             )
         },
@@ -311,26 +350,39 @@ internal fun ShortFrame(
         if (active || loaded) {
             VideoSurface(player, Modifier.fillMaxSize().graphicsLayer { alpha = if (showVideo) 1f else 0f }, zoom = item.portrait, keepScreenOn = active)
         }
-        if (paused && active) Icon(Icons.Filled.PlayArrow, null, tint = Color(0xCCFFFFFF), modifier = Modifier.align(Alignment.Center).size(72.dp))
+        AnimatedVisibility(paused && active, enter = scaleIn(initialScale = 1.6f) + fadeIn(), exit = scaleOut(targetScale = 0.6f) + fadeOut(), modifier = Modifier.align(Alignment.Center)) {
+            Box(Modifier.size(84.dp).clip(CircleShape).background(Color(0x55000000)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(56.dp))
+            }
+        }
+        AnimatedVisibility(holding, enter = fadeIn() + slideInVertically { -it }, exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)) {
+            Text("2× speed", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x88000000)).padding(horizontal = 14.dp, vertical = 6.dp))
+        }
         if (active && state.buffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(36.dp), color = Color.White, strokeWidth = 2.dp)
         state.error?.takeIf { active }?.let { Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center).padding(32.dp)) }
         if (heart.value > 0f) {
+            val t = 1f - heart.value
+            val sizePx = with(LocalDensity.current) { 120.dp.roundToPx() }
+            // Main heart pops in, then floats up and fades; small hearts burst outwards.
             Icon(Icons.Filled.Favorite, null, tint = c.like,
-                modifier = Modifier.offset { IntOffset(heartAt.x.toInt() - 60, heartAt.y.toInt() - 60) }.size(120.dp)
-                    .scale(1.4f - heart.value * 0.4f).graphicsLayer { alpha = heart.value })
+                modifier = Modifier.offset { IntOffset(heartAt.x.toInt() - sizePx / 2, heartAt.y.toInt() - sizePx / 2 - (t * 120).toInt()) }.size(120.dp)
+                    .graphicsLayer {
+                        val pop = if (t < 0.2f) 0.4f + t / 0.2f * 0.8f else 1.2f - (t - 0.2f) * 0.25f
+                        scaleX = pop; scaleY = pop; alpha = heart.value.coerceAtMost(1f); rotationZ = -12f + t * 8f
+                    })
+            for (k in 0 until 6) {
+                val ang = Math.toRadians(k * 60.0 - 90.0)
+                val dist = t * 160f
+                Icon(Icons.Filled.Favorite, null, tint = if (k % 2 == 0) c.like else c.accent,
+                    modifier = Modifier.offset { IntOffset((heartAt.x + Math.cos(ang) * dist).toInt() - 24, (heartAt.y + Math.sin(ang) * dist).toInt() - 24) }
+                        .size(28.dp).graphicsLayer { alpha = heart.value; scaleX = 0.5f + heart.value * 0.5f; scaleY = scaleX })
+            }
         }
-        Box(Modifier.fillMaxWidth().height(260.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+        Box(Modifier.fillMaxWidth().height(320.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000), Color(0xDD000000)))))
+        Box(Modifier.fillMaxWidth().height(140.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0x88000000), Color.Transparent))))
         overlay()
         // progress
-        if (active && state.duration > 0) {
-            var drag by remember { mutableStateOf<Float?>(null) }
-            val frac = drag ?: (state.position.toFloat() / state.duration).coerceIn(0f, 1f)
-            Slider(
-                value = frac, onValueChange = { drag = it }, onValueChangeFinished = { drag?.let { player.seekTo((it * state.duration).toLong()) }; drag = null },
-                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = if (drag != null) Color.White else Color.Transparent, activeTrackColor = Color.White, inactiveTrackColor = Color(0x44FFFFFF)),
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).padding(horizontal = 4.dp),
-            )
-        }
+        if (active && state.duration > 0) ShortProgress(player, state.position, state.duration, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -364,9 +416,9 @@ private fun StashShortPage(
 
     ShortFrame(item, player, active, onDoubleTap = { if (!liked) like(true) }, onEnded = onEnded, end = item.end) {
         // right rail
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             s.performers.firstOrNull()?.let { p ->
-                Box(Modifier.pointerInput(p.id) { detectTapGestures { onPerformer(p.id) } }) { Avatar(p.image_path, 46.dp, ring = Color.White) }
+                Box(Modifier.pointerInput(p.id) { detectTapGestures { onPerformer(p.id) } }) { Avatar(p.image_path, 50.dp, gradientRing = true) }
             }
             RailButton(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (liked) "Liked" else "Like", if (liked) c.like else Color.White) { like(!liked) }
             RailButton(Icons.Outlined.LocalFireDepartment, (s.o_counter ?: 0).toString(), Color.White) {
@@ -382,10 +434,12 @@ private fun StashShortPage(
         Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 80.dp, bottom = 22.dp).widthIn(max = 520.dp)) {
             val who = s.studio?.name ?: s.performers.firstOrNull()?.name
             if (item.label != null || who != null) {
-                Text(item.label ?: "@${who!!.replace(" ", "").lowercase()}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                Text(item.label ?: "@${who!!.replace(" ", "").lowercase()}", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, style = TextStyle(shadow = OverlayShadow),
                     modifier = Modifier.pointerInput(s.id) { detectTapGestures { s.studio?.let { onStudio(it.id) } ?: s.performers.firstOrNull()?.let { onPerformer(it.id) } } })
             }
-            Text(s.displayTitle, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            var more by remember { mutableStateOf(false) }
+            Text(s.displayTitle, color = Color.White, fontSize = 14.sp, maxLines = if (more) 6 else 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = OverlayShadow),
+                modifier = Modifier.animateContentSize().pointerInput(s.id) { detectTapGestures { more = !more } })
             if (s.performers.isNotEmpty()) Text(s.performers.joinToString(", ") { it.name }, color = Color(0xDDFFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (s.tags.isNotEmpty()) {
                 Text(s.tags.take(5).joinToString("  ") { "#" + it.name.replace(" ", "") }, color = Color(0xBBFFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -397,9 +451,41 @@ private fun StashShortPage(
 
 @Composable
 internal fun RailButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pointerInput(label) { detectTapGestures { onClick() } }) {
-        Icon(icon, label, tint = tint, modifier = Modifier.size(32.dp))
-        Text(label, color = Color.White, fontSize = 11.sp)
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(tint) { if (tint != Color.White) { pop.snapTo(0.6f); pop.animateTo(1f, Motion.bouncy()) } }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(onClick, pressedScale = 0.85f)) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x40000000)), contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = tint, modifier = Modifier.size(28.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value })
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(shadow = OverlayShadow))
+    }
+}
+
+/** Thin progress line; drag it to scrub (it thickens and shows the time while dragging). */
+@Composable
+private fun ShortProgress(player: StashPlayer, position: Long, duration: Long, modifier: Modifier = Modifier) {
+    val c = Matte.colors
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val frac = drag ?: (position.toFloat() / duration).coerceIn(0f, 1f)
+    val h by animateDpAsState(if (drag != null) 6.dp else 2.5.dp, label = "progH")
+    Box(
+        modifier.fillMaxWidth().height(28.dp).pointerInput(duration) {
+            detectHorizontalDragGestures(
+                onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f) },
+                onDragEnd = { drag?.let { player.seekTo((it * duration).toLong()) }; drag = null },
+                onDragCancel = { drag = null },
+            ) { change, _ -> change.consume(); drag = (change.position.x / size.width).coerceIn(0f, 1f) }
+        },
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        if (drag != null) {
+            Text("${Fmt.durationMs((frac * duration).toLong())} / ${Fmt.durationMs(duration)}", color = Color.White, fontWeight = FontWeight.Bold,
+                style = TextStyle(shadow = OverlayShadow), modifier = Modifier.align(Alignment.TopCenter).offset(y = (-36).dp))
+        }
+        Box(Modifier.fillMaxWidth().height(h).background(Color(0x40FFFFFF))) {
+            Box(Modifier.fillMaxWidth(frac).height(h).background(if (drag != null) c.accent else Color.White))
+        }
     }
 }
 
