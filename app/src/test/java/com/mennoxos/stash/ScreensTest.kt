@@ -90,6 +90,24 @@ class ScreensTest {
         settle(2000)
         shot("05-shorts")
 
+        StashApp.container.redgifs.baseUrl = mock.baseUrl + "/rg"
+        // The RedGifs chip sits off-screen at the end of the source row; pick it the way the chip does.
+        kotlinx.coroutines.runBlocking { StashApp.container.prefs.update { it.copy(shortsSource = "redgifs") } }
+        settle(600)
+        waitText("@sunsetclips")
+        shot("06-redgifs")
+        rule.onNodeWithContentDescription("Search RedGifs").click()
+        shot("06b-redgifs-search")
+        rule.onNodeWithText("Cancel").click()
+        rule.onAllNodesWithText("@sunsetclips").onFirst().click()
+        waitText("+ Follow")
+        shot("06c-redgifs-creator")
+        assertTrue(mock.redgifsCalls.any { it.startsWith("/v2/users/sunsetclips/search") })
+        rule.onNodeWithText("+ Follow").click()
+        waitText("Following 1")
+        kotlinx.coroutines.runBlocking { StashApp.container.prefs.update { it.copy(shortsSource = "short") } }
+        settle(600)
+
         tab("Library")
         shot("07-library")
         rule.onNodeWithText("Performers").click()
