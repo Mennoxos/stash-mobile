@@ -84,29 +84,58 @@ class ScreensTest {
         rule.onAllNodesWithText("Signal Test").onFirst().click()
         waitText("Markers")
         shot("04-scene")
-        rule.activity.onBackPressedDispatcher.onBackPressed(); settle(600)
+        // Mid back-gesture: the page shrinks into a card over the list underneath.
+        val back = rule.activity.onBackPressedDispatcher
+        rule.runOnUiThread {
+            back.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 1200f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT))
+            back.dispatchOnBackProgressed(androidx.activity.BackEventCompat(300f, 1200f, 0.45f, androidx.activity.BackEventCompat.EDGE_LEFT))
+        }
+        settle(300)
+        rule.onRoot().captureRoboImage("build/screens/04b-back-gesture.png")
+        rule.runOnUiThread { back.onBackPressed() }
+        settle(800)
+        waitText("Signal Test")
+
+        tab("Gallery")
+        waitText("Beach day")
+        shot("03b-gallery")
+        rule.onNodeWithText("Images").click()
+        shot("03c-gallery-images")
+        rule.onNodeWithText("Galleries").click()
 
         tab("Shorts")
         settle(2000)
         shot("05-shorts")
+        rule.onNodeWithContentDescription("Change feed").click()
+        waitText("What to watch")
+        shot("05b-shorts-feeds")
+        rule.onNodeWithText("Vertical").click()
+        settle(600)
+        assertTrue(StashApp.container.settings.value.shortsSource == "portrait")
 
         StashApp.container.redgifs.baseUrl = mock.baseUrl + "/rg"
-        // The RedGifs chip sits off-screen at the end of the source row; pick it the way the chip does.
-        kotlinx.coroutines.runBlocking { StashApp.container.prefs.update { it.copy(shortsSource = "redgifs") } }
-        settle(600)
+        rule.onNodeWithText("RedGifs").click()
         waitText("@sunsetclips")
         shot("06-redgifs")
+        rule.onNodeWithContentDescription("Change feed").click()
+        waitText("What to watch")
+        shot("06d-redgifs-feeds")
+        rule.onNodeWithText("Top week").click()
+        settle(600)
+        assertTrue(StashApp.container.settings.value.redgifsFeed == "top7")
         rule.onNodeWithContentDescription("Search RedGifs").click()
         shot("06b-redgifs-search")
         rule.onNodeWithText("Cancel").click()
         rule.onAllNodesWithText("@sunsetclips").onFirst().click()
-        waitText("+ Follow")
+        waitText("Follow")
         shot("06c-redgifs-creator")
         assertTrue(mock.redgifsCalls.any { it.startsWith("/v2/users/sunsetclips/search") })
-        rule.onNodeWithText("+ Follow").click()
-        waitText("Following 1")
-        kotlinx.coroutines.runBlocking { StashApp.container.prefs.update { it.copy(shortsSource = "short") } }
-        settle(600)
+        rule.onNodeWithText("Follow").click()
+        waitText("Following")
+        assertTrue(StashApp.container.settings.value.redgifsFollowing == "sunsetclips")
+        // Back to Stash returns to the last Stash feed.
+        rule.onNodeWithText("Stash").click()
+        assertTrue(StashApp.container.settings.value.shortsSource == "portrait")
 
         tab("Library")
         shot("07-library")

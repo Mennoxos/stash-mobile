@@ -91,9 +91,9 @@ object RedGifsLists {
     fun contains(list: String, value: String) = csv(list).any { it.equals(value, ignoreCase = true) }
 }
 
-private fun openCreator(user: String) = setSettings { it.copy(redgifsFeed = "creator", redgifsCreator = user) }
+internal fun openCreator(user: String) = setSettings { it.copy(redgifsFeed = "creator", redgifsCreator = user) }
 private fun openTag(tag: String) = setSettings { it.copy(redgifsFeed = "search", redgifsQuery = tag) }
-private fun toggleFollow(user: String) = setSettings { it.copy(redgifsFollowing = RedGifsLists.toggle(it.redgifsFollowing, user, front = false)) }
+internal fun toggleFollow(user: String) = setSettings { it.copy(redgifsFollowing = RedGifsLists.toggle(it.redgifsFollowing, user, front = false)) }
 private fun setSaved(id: String, on: Boolean) = setSettings {
     if (RedGifsLists.contains(it.redgifsSaved, id) == on) it else it.copy(redgifsSaved = RedGifsLists.toggle(it.redgifsSaved, id))
 }
@@ -189,41 +189,6 @@ private fun hueFor(s: String): Color {
     return Color.hsl(h.toFloat(), 0.45f, 0.42f)
 }
 
-/** Second row under the source chips: RedGifs feeds, the active search or creator, and search. */
-@Composable
-internal fun RedGifsFeedBar(s: AppSettings, onSearch: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(PaddingValues(horizontal = 8.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            when {
-                s.redgifsFeed == "search" && s.redgifsQuery.isNotBlank() -> ActivePill("“${s.redgifsQuery}”") { setSettings { it.copy(redgifsFeed = "trending") } }
-                s.redgifsFeed == "creator" && s.redgifsCreator.isNotBlank() -> {
-                    ActivePill("@${s.redgifsCreator}") { setSettings { it.copy(redgifsFeed = "trending") } }
-                    val following = RedGifsLists.contains(s.redgifsFollowing, s.redgifsCreator)
-                    TopChip(if (following) "Following" else "+ Follow", following) { toggleFollow(s.redgifsCreator) }
-                }
-            }
-            REDGIFS_FEEDS.forEach { (k, l) ->
-                val count = when (k) { "following" -> csv(s.redgifsFollowing).size; "saved" -> csv(s.redgifsSaved).size; else -> 0 }
-                TopChip(if (count > 0) "$l $count" else l, s.redgifsFeed == k) { setSettings { it.copy(redgifsFeed = k) } }
-            }
-        }
-        IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search RedGifs", tint = Color.White) }
-    }
-}
-
-@Composable
-private fun ActivePill(label: String, onClear: () -> Unit) {
-    Row(
-        Modifier.padding(end = 4.dp).clip(RoundedCornerShape(50)).background(Color(0x40FFFFFF)).pointerInput(label) { detectTapGestures { onClear() } }
-            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
-        Spacer(Modifier.width(4.dp))
-        Icon(Icons.Filled.Close, "Clear", tint = Color.White, modifier = Modifier.size(16.dp))
-    }
-}
-
 @Composable
 internal fun RedGifsSearchDialog(initial: String, onDismiss: () -> Unit, onSearch: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
@@ -256,9 +221,6 @@ private fun submit(text: String, onSearch: (String) -> Unit) {
 internal fun RedGifsSettings(s: AppSettings) {
     val c = Matte.colors
     Spacer(Modifier.height(10.dp))
-    Text("RedGifs feed", color = c.muted)
-    Spacer(Modifier.height(6.dp))
-    ChipFlow { REDGIFS_FEEDS.forEach { (k, l) -> MatteChip(l, selected = s.redgifsFeed == k, onClick = { setSettings { it.copy(redgifsFeed = k) } }) } }
     Toggle("Stream in HD", s.redgifsHd, "Off saves data; downloads are always HD") { v -> setSettings { it.copy(redgifsHd = v) } }
     val following = csv(s.redgifsFollowing)
     if (following.isNotEmpty()) {
