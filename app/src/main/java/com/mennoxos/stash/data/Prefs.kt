@@ -1,0 +1,184 @@
+package com.mennoxos.stash.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "stash")
+
+/** Connection to one Stash server. */
+data class ServerConfig(val url: String, val apiKey: String) {
+    val isSet get() = url.isNotBlank()
+}
+
+/**
+ * Look and behaviour. Names and values follow the Matte Stash plugin settings
+ * (palette, accent, density, font, blur, show date ...), so "Follow server" can copy them.
+ */
+data class AppSettings(
+    val followMatte: Boolean = true,
+    val palette: String = "",          // "", oled, slate, warm, forest
+    val accent: String = "",           // steel, sage, rose, amber, violet, teal, coral or #hex
+    val density: String = "",          // "", compact, roomy
+    val fontStyle: String = "",        // "", rounded, serif, mono
+    val reduceMotion: Boolean = false,
+    val blurMedia: Boolean = false,
+    val blurStrength: Int = 24,
+    val showSceneDate: Boolean = false,
+    val showCardDetails: Boolean = false,
+    val gridColumns: Int = 0,           // 0 = automatic
+    // player
+    val autoplay: Boolean = true,
+    val resumePlayback: Boolean = true,
+    val preferDirect: Boolean = true,   // try the original file first, fall back to transcodes
+    val seekSeconds: Int = 10,
+    val trackActivity: Boolean = true,  // resume point and play count in Stash
+    val trackStats: Boolean = true,     // sessions to the Stash Stats plugin
+    val deviceName: String = "",
+    // shorts
+    val shortsSource: String = "short", // short, portrait, tag, all, social, markers
+    val shortsMaxMinutes: Int = 3,
+    val shortsTagIds: String = "",
+    val shortsMuted: Boolean = false,
+    val shortsSort: String = "random",
+    val shortsLoop: Boolean = true,
+)
+
+class Prefs(private val context: Context) {
+    private object K {
+        val url = stringPreferencesKey("server_url")
+        val apiKey = stringPreferencesKey("api_key")
+        val followMatte = booleanPreferencesKey("follow_matte")
+        val palette = stringPreferencesKey("palette")
+        val accent = stringPreferencesKey("accent")
+        val density = stringPreferencesKey("density")
+        val fontStyle = stringPreferencesKey("font_style")
+        val reduceMotion = booleanPreferencesKey("reduce_motion")
+        val blurMedia = booleanPreferencesKey("blur_media")
+        val blurStrength = intPreferencesKey("blur_strength")
+        val showSceneDate = booleanPreferencesKey("show_scene_date")
+        val showCardDetails = booleanPreferencesKey("show_card_details")
+        val gridColumns = intPreferencesKey("grid_columns")
+        val autoplay = booleanPreferencesKey("autoplay")
+        val resumePlayback = booleanPreferencesKey("resume_playback")
+        val preferDirect = booleanPreferencesKey("prefer_direct")
+        val seekSeconds = intPreferencesKey("seek_seconds")
+        val trackActivity = booleanPreferencesKey("track_activity")
+        val trackStats = booleanPreferencesKey("track_stats")
+        val deviceName = stringPreferencesKey("device_name")
+        val shortsSource = stringPreferencesKey("shorts_source")
+        val shortsMaxMinutes = intPreferencesKey("shorts_max_minutes")
+        val shortsTagIds = stringPreferencesKey("shorts_tag_ids")
+        val shortsMuted = booleanPreferencesKey("shorts_muted")
+        val shortsSort = stringPreferencesKey("shorts_sort")
+        val shortsLoop = booleanPreferencesKey("shorts_loop")
+        val recentSearches = stringPreferencesKey("recent_searches")
+    }
+
+    val server: Flow<ServerConfig> = context.dataStore.data.map {
+        ServerConfig(it[K.url] ?: "", it[K.apiKey] ?: "")
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
+
+    val recentSearches: Flow<List<String>> = context.dataStore.data.map { p ->
+        (p[K.recentSearches] ?: "").split('\n').filter { it.isNotBlank() }
+    }
+
+    suspend fun currentServer() = server.first()
+    suspend fun currentSettings() = settings.first()
+
+    suspend fun saveServer(cfg: ServerConfig) {
+        context.dataStore.edit {
+            it[K.url] = cfg.url
+            it[K.apiKey] = cfg.apiKey
+        }
+    }
+
+    suspend fun logout() {
+        context.dataStore.edit {
+            it.remove(K.url)
+            it.remove(K.apiKey)
+        }
+    }
+
+    suspend fun addRecentSearch(q: String) {
+        val t = q.trim()
+        if (t.isEmpty()) return
+        context.dataStore.edit { p ->
+            val list = (p[K.recentSearches] ?: "").split('\n').filter { it.isNotBlank() && it != t }
+            p[K.recentSearches] = (listOf(t) + list).take(12).joinToString("\n")
+        }
+    }
+
+    suspend fun clearRecentSearches() {
+        context.dataStore.edit { it.remove(K.recentSearches) }
+    }
+
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        context.dataStore.edit { p ->
+            val s = transform(p.toSettings())
+            p[K.followMatte] = s.followMatte
+            p[K.palette] = s.palette
+            p[K.accent] = s.accent
+            p[K.density] = s.density
+            p[K.fontStyle] = s.fontStyle
+            p[K.reduceMotion] = s.reduceMotion
+            p[K.blurMedia] = s.blurMedia
+            p[K.blurStrength] = s.blurStrength
+            p[K.showSceneDate] = s.showSceneDate
+            p[K.showCardDetails] = s.showCardDetails
+            p[K.gridColumns] = s.gridColumns
+            p[K.autoplay] = s.autoplay
+            p[K.resumePlayback] = s.resumePlayback
+            p[K.preferDirect] = s.preferDirect
+            p[K.seekSeconds] = s.seekSeconds
+            p[K.trackActivity] = s.trackActivity
+            p[K.trackStats] = s.trackStats
+            p[K.deviceName] = s.deviceName
+            p[K.shortsSource] = s.shortsSource
+            p[K.shortsMaxMinutes] = s.shortsMaxMinutes
+            p[K.shortsTagIds] = s.shortsTagIds
+            p[K.shortsMuted] = s.shortsMuted
+            p[K.shortsSort] = s.shortsSort
+            p[K.shortsLoop] = s.shortsLoop
+        }
+    }
+
+    private fun Preferences.toSettings(): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            followMatte = this[K.followMatte] ?: d.followMatte,
+            palette = this[K.palette] ?: d.palette,
+            accent = this[K.accent] ?: d.accent,
+            density = this[K.density] ?: d.density,
+            fontStyle = this[K.fontStyle] ?: d.fontStyle,
+            reduceMotion = this[K.reduceMotion] ?: d.reduceMotion,
+            blurMedia = this[K.blurMedia] ?: d.blurMedia,
+            blurStrength = this[K.blurStrength] ?: d.blurStrength,
+            showSceneDate = this[K.showSceneDate] ?: d.showSceneDate,
+            showCardDetails = this[K.showCardDetails] ?: d.showCardDetails,
+            gridColumns = this[K.gridColumns] ?: d.gridColumns,
+            autoplay = this[K.autoplay] ?: d.autoplay,
+            resumePlayback = this[K.resumePlayback] ?: d.resumePlayback,
+            preferDirect = this[K.preferDirect] ?: d.preferDirect,
+            seekSeconds = this[K.seekSeconds] ?: d.seekSeconds,
+            trackActivity = this[K.trackActivity] ?: d.trackActivity,
+            trackStats = this[K.trackStats] ?: d.trackStats,
+            deviceName = this[K.deviceName] ?: d.deviceName,
+            shortsSource = this[K.shortsSource] ?: d.shortsSource,
+            shortsMaxMinutes = this[K.shortsMaxMinutes] ?: d.shortsMaxMinutes,
+            shortsTagIds = this[K.shortsTagIds] ?: d.shortsTagIds,
+            shortsMuted = this[K.shortsMuted] ?: d.shortsMuted,
+            shortsSort = this[K.shortsSort] ?: d.shortsSort,
+            shortsLoop = this[K.shortsLoop] ?: d.shortsLoop,
+        )
+    }
+}
