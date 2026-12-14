@@ -14,18 +14,10 @@ import com.mennoxos.stash.player.PlaybackReporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 
 /** App-wide singletons. Small enough that a DI framework would be more code than it saves. */
 class AppContainer(app: Application) {
@@ -35,43 +27,14 @@ class AppContainer(app: Application) {
     val repo = StashRepository(client)
     val reporter = PlaybackReporter(repo, scope)
 
-    /** Matte Stash settings saved on the server, used when "Follow Matte Stash" is on. */
-    val matteServer = MutableStateFlow<JsonObject?>(null)
-
     /** The saved server; the client is configured before a value is published, so screens never race it. */
     val server: StateFlow<ServerConfig?> = prefs.server
         .onEach { cfg ->
             client.configure(cfg)
-            if (cfg.isSet) refreshServerPlugins()
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** Local settings with the server's Matte look applied on top when following it. */
-    val settings: StateFlow<AppSettings> = combine(prefs.settings, matteServer) { local, matte ->
-        if (!local.followMatte || matte == null) local else local.withMatte(matte)
-    }.stateIn(scope, SharingStarted.Eagerly, AppSettings())
-
-    fun refreshServerPlugins() {
-        scope.launch {
-            runCatching { matteServer.value = repo.pluginConfig("matte-stash") }
-        }
-    }
-}
-
-private fun AppSettings.withMatte(m: JsonObject): AppSettings {
-    fun s(k: String) = (m[k] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-    fun b(k: String) = (m[k] as? JsonPrimitive)?.booleanOrNull
-    fun i(k: String) = (m[k] as? JsonPrimitive)?.intOrNull
-    return copy(
-        palette = s("palette").ifEmpty { palette },
-        accent = s("accent").ifEmpty { accent },
-        density = s("density").ifEmpty { density },
-        fontStyle = s("fontStyle").ifEmpty { fontStyle },
-        reduceMotion = b("reduceMotion") ?: reduceMotion,
-        showSceneDate = b("showSceneDate") ?: showSceneDate,
-        showCardDetails = b("showSceneDetails") ?: showCardDetails,
-        blurStrength = i("blurStrength")?.takeIf { it > 0 } ?: blurStrength,
-    )
+    val settings: StateFlow<AppSettings> = prefs.settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
 }
 
 class StashApp : Application(), ImageLoaderFactory {

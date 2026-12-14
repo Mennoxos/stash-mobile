@@ -70,7 +70,7 @@ class ScreensTest {
 
     @Test fun walkThroughScreens() {
         rule.mainClock.autoAdvance = true
-        waitText("Connect to Stash")
+        waitText("Welcome to Stash")
         shot("01-login")
         rule.onNode(hasSetTextAction() and hasText("http://")).performTextReplacement(mock.baseUrl)
         rule.onNodeWithText("Connect").click()
@@ -101,8 +101,9 @@ class ScreensTest {
         rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
         rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
 
-        rule.onNodeWithText("Settings").click()
-        waitText("Palette")
+        tab("Home")
+        rule.onNodeWithContentDescription("Settings").click()
+        waitText("Background")
         shot("11-settings")
 
         assertTrue(mock.queries.any { "findScenes" in it })

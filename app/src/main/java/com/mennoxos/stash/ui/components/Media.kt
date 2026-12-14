@@ -53,7 +53,7 @@ fun StashImage(
         contentDescription = null,
         contentScale = contentScale,
         modifier = (if (blur) modifier.mediaBlur() else modifier).background(c.surface2),
-        loading = { Box(Modifier.fillMaxSize().background(c.surface2)) },
+        loading = { Box(Modifier.fillMaxSize().shimmer()) },
         error = {
             Box(Modifier.fillMaxSize().background(c.surface2), contentAlignment = Alignment.Center) {
                 Icon(placeholderIcon, null, tint = c.muted.copy(alpha = 0.5f), modifier = Modifier.background(c.surface2).padding4())

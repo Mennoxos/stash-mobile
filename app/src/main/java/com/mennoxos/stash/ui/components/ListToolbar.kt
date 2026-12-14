@@ -65,12 +65,12 @@ fun ListToolbar(
     LaunchedEffect(text) {
         if (text != query.q) { delay(350); onChange(query.copy(q = text)) }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(6.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp),
+            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50)).background(c.surface2).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Search, null, tint = c.muted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Search, null, tint = c.muted, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
                 if (text.isEmpty()) Text(if (total != null) "Search ${Fmt.count(total)}…" else "Search…", color = c.muted, fontSize = 14.sp)
@@ -90,7 +90,7 @@ fun ListToolbar(
         var sortOpen by remember { mutableStateOf(false) }
         Box {
             IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort", tint = c.text) }
-            DropdownMenu(sortOpen, onDismissRequest = { sortOpen = false }, containerColor = c.surface2) {
+            DropdownMenu(sortOpen, onDismissRequest = { sortOpen = false }, containerColor = c.surface2, shape = RoundedCornerShape(16.dp)) {
                 sorts.forEach { o ->
                     val selected = query.sort == o.key || (o.key == "random" && query.sort.startsWith("random"))
                     DropdownMenuItem(

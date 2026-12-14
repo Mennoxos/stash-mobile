@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -18,16 +19,11 @@ data class ServerConfig(val url: String, val apiKey: String) {
     val isSet get() = url.isNotBlank()
 }
 
-/**
- * Look and behaviour. Names and values follow the Matte Stash plugin settings
- * (palette, accent, density, font, blur, show date ...), so "Follow server" can copy them.
- */
+/** Look and behaviour, all local to this device. */
 data class AppSettings(
-    val followMatte: Boolean = true,
-    val palette: String = "",          // "", oled, slate, warm, forest
-    val accent: String = "",           // steel, sage, rose, amber, violet, teal, coral or #hex
+    val palette: String = "",          // "" (midnight), oled, graphite, ocean, plum
+    val accent: String = "",           // see Accents.names, or #hex
     val density: String = "",          // "", compact, roomy
-    val fontStyle: String = "",        // "", rounded, serif, mono
     val reduceMotion: Boolean = false,
     val blurMedia: Boolean = false,
     val blurStrength: Int = 24,
@@ -40,6 +36,10 @@ data class AppSettings(
     val preferDirect: Boolean = true,   // try the original file first, fall back to transcodes
     val seekSeconds: Int = 10,
     val trackActivity: Boolean = true,  // resume point and play count in Stash
+    val autoNext: Boolean = true,       // play the next scene when one ends
+    val gestures: Boolean = true,       // swipe for volume / brightness / seeking in the player
+    val holdSpeed: Float = 2f,          // speed while holding the video
+    val haptics: Boolean = true,
     // shorts
     val shortsSource: String = "short", // short, portrait, tag, all, markers
     val shortsMaxMinutes: Int = 3,
@@ -53,11 +53,9 @@ class Prefs(private val context: Context) {
     private object K {
         val url = stringPreferencesKey("server_url")
         val apiKey = stringPreferencesKey("api_key")
-        val followMatte = booleanPreferencesKey("follow_matte")
         val palette = stringPreferencesKey("palette")
         val accent = stringPreferencesKey("accent")
         val density = stringPreferencesKey("density")
-        val fontStyle = stringPreferencesKey("font_style")
         val reduceMotion = booleanPreferencesKey("reduce_motion")
         val blurMedia = booleanPreferencesKey("blur_media")
         val blurStrength = intPreferencesKey("blur_strength")
@@ -69,6 +67,10 @@ class Prefs(private val context: Context) {
         val preferDirect = booleanPreferencesKey("prefer_direct")
         val seekSeconds = intPreferencesKey("seek_seconds")
         val trackActivity = booleanPreferencesKey("track_activity")
+        val autoNext = booleanPreferencesKey("auto_next")
+        val gestures = booleanPreferencesKey("gestures")
+        val holdSpeed = floatPreferencesKey("hold_speed")
+        val haptics = booleanPreferencesKey("haptics")
         val shortsSource = stringPreferencesKey("shorts_source")
         val shortsMaxMinutes = intPreferencesKey("shorts_max_minutes")
         val shortsTagIds = stringPreferencesKey("shorts_tag_ids")
@@ -121,11 +123,9 @@ class Prefs(private val context: Context) {
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         context.dataStore.edit { p ->
             val s = transform(p.toSettings())
-            p[K.followMatte] = s.followMatte
             p[K.palette] = s.palette
             p[K.accent] = s.accent
             p[K.density] = s.density
-            p[K.fontStyle] = s.fontStyle
             p[K.reduceMotion] = s.reduceMotion
             p[K.blurMedia] = s.blurMedia
             p[K.blurStrength] = s.blurStrength
@@ -137,6 +137,10 @@ class Prefs(private val context: Context) {
             p[K.preferDirect] = s.preferDirect
             p[K.seekSeconds] = s.seekSeconds
             p[K.trackActivity] = s.trackActivity
+            p[K.autoNext] = s.autoNext
+            p[K.gestures] = s.gestures
+            p[K.holdSpeed] = s.holdSpeed
+            p[K.haptics] = s.haptics
             p[K.shortsSource] = s.shortsSource
             p[K.shortsMaxMinutes] = s.shortsMaxMinutes
             p[K.shortsTagIds] = s.shortsTagIds
@@ -149,11 +153,9 @@ class Prefs(private val context: Context) {
     private fun Preferences.toSettings(): AppSettings {
         val d = AppSettings()
         return AppSettings(
-            followMatte = this[K.followMatte] ?: d.followMatte,
             palette = this[K.palette] ?: d.palette,
             accent = this[K.accent] ?: d.accent,
             density = this[K.density] ?: d.density,
-            fontStyle = this[K.fontStyle] ?: d.fontStyle,
             reduceMotion = this[K.reduceMotion] ?: d.reduceMotion,
             blurMedia = this[K.blurMedia] ?: d.blurMedia,
             blurStrength = this[K.blurStrength] ?: d.blurStrength,
@@ -165,6 +167,10 @@ class Prefs(private val context: Context) {
             preferDirect = this[K.preferDirect] ?: d.preferDirect,
             seekSeconds = this[K.seekSeconds] ?: d.seekSeconds,
             trackActivity = this[K.trackActivity] ?: d.trackActivity,
+            autoNext = this[K.autoNext] ?: d.autoNext,
+            gestures = this[K.gestures] ?: d.gestures,
+            holdSpeed = this[K.holdSpeed] ?: d.holdSpeed,
+            haptics = this[K.haptics] ?: d.haptics,
             shortsSource = this[K.shortsSource] ?: d.shortsSource,
             shortsMaxMinutes = this[K.shortsMaxMinutes] ?: d.shortsMaxMinutes,
             shortsTagIds = this[K.shortsTagIds] ?: d.shortsTagIds,

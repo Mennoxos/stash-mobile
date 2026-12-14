@@ -1,8 +1,55 @@
 package com.mennoxos.stash.ui.nav
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
+import com.mennoxos.stash.ui.components.LocalNavScope
+import com.mennoxos.stash.ui.components.LocalSharedScope
+import com.mennoxos.stash.ui.components.rememberHaptics
+import com.mennoxos.stash.ui.theme.Motion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -11,15 +58,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.Swipe
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.Swipe
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +103,11 @@ class Nav(private val c: NavHostController) {
     private fun e(s: String) = Uri.encode(s)
     fun back() = c.popBackStack()
     fun scene(id: String, t: Double? = null) = c.navigate("scene/$id" + (t?.let { "?t=$it" } ?: ""))
+    /** Opens [id] in place of the current scene (up next), so back still goes where you came from. */
+    fun replaceScene(id: String) {
+        val current = c.currentBackStackEntry?.destination?.id
+        c.navigate("scene/$id") { if (current != null) popUpTo(current) { inclusive = true } }
+    }
     fun performer(id: String) = c.navigate("performer/$id")
     fun studio(id: String) = c.navigate("entity/studio/$id")
     fun tag(id: String) = c.navigate("entity/tag/$id")
@@ -82,7 +131,7 @@ class Nav(private val c: NavHostController) {
 enum class Tab(val route: String, val label: String, val icon: ImageVector, val iconOn: ImageVector) {
     Home("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
     Scenes("scenes_tab", "Scenes", Icons.Outlined.PlayCircle, Icons.Filled.PlayCircle),
-    Shorts("shorts", "Shorts", Icons.Outlined.Swipe, Icons.Filled.Swipe),
+    Shorts("shorts", "Shorts", Icons.Outlined.Bolt, Icons.Filled.Bolt),
     Library("library", "Library", Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary),
 }
 
@@ -92,6 +141,28 @@ private fun scopeArgs() = listOf(
     navArgument("name") { type = NavType.StringType; defaultValue = "" },
 )
 
+/** Tapping the tab you are already on: screens scroll back to the top. */
+object TabReselect {
+    val events = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+}
+
+@Composable
+fun ScrollToTopOnReselect(route: String, onReselect: suspend () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(route) {
+        TabReselect.events.collect { if (it == route) onReselect() }
+    }
+}
+
+private val forwardEnter = slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel)) { it / 6 } + fadeIn(tween(Motion.MEDIUM))
+private val forwardExit = slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedAccel)) { -it / 10 } + fadeOut(tween(Motion.SHORT))
+private val backEnter = slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel)) { -it / 10 } + fadeIn(tween(Motion.MEDIUM))
+private val backExit = slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedAccel)) { it / 6 } + fadeOut(tween(Motion.SHORT))
+private val tabEnter = fadeIn(tween(Motion.MEDIUM, delayMillis = 60)) + scaleIn(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel), initialScale = 0.97f)
+private val tabExit = fadeOut(tween(Motion.SHORT))
+
+private fun isTab(route: String?) = Tab.entries.any { it.route == route }
+
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppRoot(activity: MainActivity) {
     val container = StashApp.container
@@ -104,60 +175,110 @@ fun AppRoot(activity: MainActivity) {
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
     val c = Matte.colors
+    val reduce = Matte.look.reduceMotion
 
     Scaffold(
         containerColor = c.bg,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (tab != null && !activity.inPip) {
-                NavigationBar(containerColor = if (tab == Tab.Shorts) androidx.compose.ui.graphics.Color.Black else c.surface, tonalElevation = androidx.compose.ui.unit.Dp(0f)) {
-                    Tab.entries.forEach { t ->
-                        val on = t == tab
-                        NavigationBarItem(
-                            selected = on,
-                            onClick = { if (!on) nav.tab(t.route) },
-                            icon = { Icon(if (on) t.iconOn else t.icon, t.label) },
-                            label = { Text(t.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = c.textStrong, selectedTextColor = c.textStrong,
-                                indicatorColor = c.surface3, unselectedIconColor = c.muted, unselectedTextColor = c.muted,
-                            ),
-                        )
-                    }
+            AnimatedVisibility(
+                visible = tab != null && !activity.inPip,
+                enter = slideInVertically(tween(Motion.MEDIUM, easing = Motion.emphasizedDecel)) { it } + fadeIn(),
+                exit = slideOutVertically(tween(Motion.SHORT)) { it } + fadeOut(),
+            ) {
+                BottomBar(current = tab ?: Tab.Home, dark = tab == Tab.Shorts) { t ->
+                    if (t == tab) TabReselect.events.tryEmit(t.route) else nav.tab(t.route)
                 }
             }
         },
     ) { pad ->
-        NavHost(
-            navController = controller,
-            startDestination = if (cfg.isSet) Tab.Home.route else "login",
-            modifier = Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad),
-            enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
-            popEnterTransition = { fadeIn() }, popExitTransition = { fadeOut() },
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedScope provides this) {
+                NavHost(
+                    navController = controller,
+                    startDestination = if (cfg.isSet) Tab.Home.route else "login",
+                    modifier = Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad),
+                    enterTransition = { if (reduce) fadeIn() else if (isTab(initialState.destination.route) && isTab(targetState.destination.route)) tabEnter else forwardEnter },
+                    exitTransition = { if (reduce) fadeOut() else if (isTab(initialState.destination.route) && isTab(targetState.destination.route)) tabExit else forwardExit },
+                    popEnterTransition = { if (reduce) fadeIn() else backEnter },
+                    popExitTransition = { if (reduce) fadeOut() else backExit },
+                ) {
+                    screen("login") { LoginScreen(onDone = { nav.loggedIn() }) }
+                    screen(Tab.Home.route) { HomeScreen(nav) }
+                    screen(Tab.Scenes.route) { ScenesScreen(nav, Scope(), isTab = true) }
+                    screen(Tab.Shorts.route) { ShortsScreen(nav, Scope(), isTab = true) }
+                    screen(Tab.Library.route) { LibraryScreen(nav) }
+                    screen("scene/{id}?t={t}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("t") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+                        SceneScreen(nav, activity, it.arguments?.getString("id")!!, it.arguments?.getString("t")?.toDoubleOrNull())
+                    }
+                    screen("performer/{id}") { PerformerScreen(nav, it.arguments?.getString("id")!!) }
+                    screen("entity/{kind}/{id}") { EntityScreen(nav, it.arguments?.getString("kind")!!, it.arguments?.getString("id")!!) }
+                    screen("gallery/{id}") { GalleryScreen(nav, it.arguments?.getString("id")!!) }
+                    screen("list/{kind}") { EntityListScreen(nav, it.arguments?.getString("kind")!!) }
+                    screen("scenes?kind={kind}&id={id}&name={name}", scopeArgs()) {
+                        val a = it.arguments!!
+                        ScenesScreen(nav, Scope(a.getString("kind")!!, a.getString("id")!!, a.getString("name")!!), isTab = false)
+                    }
+                    screen("shortsfor?kind={kind}&id={id}&name={name}", scopeArgs()) {
+                        val a = it.arguments!!
+                        ShortsScreen(nav, Scope(a.getString("kind")!!, a.getString("id")!!, a.getString("name")!!), isTab = false)
+                    }
+                    screen("viewer/{start}") { ImageViewerScreen(nav, it.arguments?.getString("start")?.toIntOrNull() ?: 0) }
+                    screen("settings") { SettingsScreen(nav) }
+                    screen("search") { SearchScreen(nav) }
+                }
+            }
+        }
+    }
+}
+
+/** A destination whose content can take part in shared element transitions. */
+private fun NavGraphBuilder.screen(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) = composable(route, arguments) { e ->
+    CompositionLocalProvider(LocalNavScope provides this) { content(e) }
+}
+
+/** Bottom navigation: a pill slides behind the selected tab and its icon pops. */
+@Composable
+private fun BottomBar(current: Tab, dark: Boolean, onSelect: (Tab) -> Unit) {
+    val c = Matte.colors
+    val bg by animateColorAsState(if (dark) Color.Black else c.surface, tween(Motion.MEDIUM), label = "barBg")
+    Column(Modifier.fillMaxWidth().background(bg)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0x22FFFFFF) else c.border))
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            composable("login") { LoginScreen(onDone = { nav.loggedIn() }) }
-            composable(Tab.Home.route) { HomeScreen(nav) }
-            composable(Tab.Scenes.route) { ScenesScreen(nav, Scope(), isTab = true) }
-            composable(Tab.Shorts.route) { ShortsScreen(nav, Scope(), isTab = true) }
-            composable(Tab.Library.route) { LibraryScreen(nav) }
-            composable("scene/{id}?t={t}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("t") { type = NavType.StringType; nullable = true; defaultValue = null })) {
-                SceneScreen(nav, activity, it.arguments?.getString("id")!!, it.arguments?.getString("t")?.toDoubleOrNull())
+            Tab.entries.forEach { t ->
+                val on = t == current
+                val haptic = rememberHaptics()
+                val pill by animateFloatAsState(if (on) 1f else 0f, Motion.bouncy(), label = "pill")
+                val tint by animateColorAsState(if (on) (if (dark) Color.White else c.textStrong) else c.muted, label = "tint")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            haptic(HapticFeedbackType.TextHandleMove); onSelect(t)
+                        }
+                        .semantics { role = Role.Tab; selected = on },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.width(56.dp).height(30.dp)
+                                .graphicsLayer { scaleX = 0.5f + pill * 0.5f; alpha = pill.coerceIn(0f, 1f) }
+                                .clip(RoundedCornerShape(50)).background(c.accent.copy(alpha = 0.22f)),
+                        )
+                        Icon(if (on) t.iconOn else t.icon, null, tint = if (on) c.accent else tint,
+                            modifier = Modifier.size(24.dp).graphicsLayer { val s = 1f + pill * 0.08f; scaleX = s; scaleY = s })
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(t.label, color = tint, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium)
+                }
             }
-            composable("performer/{id}") { PerformerScreen(nav, it.arguments?.getString("id")!!) }
-            composable("entity/{kind}/{id}") { EntityScreen(nav, it.arguments?.getString("kind")!!, it.arguments?.getString("id")!!) }
-            composable("gallery/{id}") { GalleryScreen(nav, it.arguments?.getString("id")!!) }
-            composable("list/{kind}") { EntityListScreen(nav, it.arguments?.getString("kind")!!) }
-            composable("scenes?kind={kind}&id={id}&name={name}", scopeArgs()) {
-                val a = it.arguments!!
-                ScenesScreen(nav, Scope(a.getString("kind")!!, a.getString("id")!!, a.getString("name")!!), isTab = false)
-            }
-            composable("shortsfor?kind={kind}&id={id}&name={name}", scopeArgs()) {
-                val a = it.arguments!!
-                ShortsScreen(nav, Scope(a.getString("kind")!!, a.getString("id")!!, a.getString("name")!!), isTab = false)
-            }
-            composable("viewer/{start}") { ImageViewerScreen(nav, it.arguments?.getString("start")?.toIntOrNull() ?: 0) }
-            composable("settings") { SettingsScreen(nav) }
-            composable("search") { SearchScreen(nav) }
         }
     }
 }

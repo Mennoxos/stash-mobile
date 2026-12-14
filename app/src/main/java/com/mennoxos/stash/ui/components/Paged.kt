@@ -1,5 +1,20 @@
 package com.mennoxos.stash.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import com.mennoxos.stash.ui.nav.ScrollToTopOnReselect
+import kotlinx.coroutines.launch
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -138,6 +153,9 @@ fun <T> PagedGrid(
     emptyText: String = "Nothing here",
     header: (LazyGridScope.() -> Unit)? = null,
     key: ((T) -> Any)? = null,
+    columns: GridCells? = null,
+    skeleton: (@Composable () -> Unit)? = null,
+    reselectRoute: String? = null,
     item: @Composable (T) -> Unit,
 ) {
     val state by vm.state.collectAsState()
@@ -154,9 +172,12 @@ fun <T> PagedGrid(
     }
     LaunchedEffect(state.items.size, shouldLoad) { if (shouldLoad) vm.loadMore() }
 
+    val scope = rememberCoroutineScope()
+    if (reselectRoute != null) ScrollToTopOnReselect(reselectRoute) { gridState.animateScrollToItem(0) }
+    val showTop by remember { derivedStateOf { gridState.firstVisibleItemIndex > 8 } }
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.reload(refreshing = true) }, modifier = modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = gridColumns(minCellWidth),
+            columns = columns ?: gridColumns(minCellWidth),
             state = gridState,
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -166,19 +187,31 @@ fun <T> PagedGrid(
             header?.invoke(this)
             when {
                 state.items.isEmpty() && state.loading && !state.refreshing ->
-                    item(span = { GridItemSpan(maxLineSpan) }) { LoadingBox(Modifier.fillMaxWidth().padding(48.dp)) }
+                    if (skeleton != null) items(8) { skeleton() }
+                    else item(span = { GridItemSpan(maxLineSpan) }) { LoadingBox(Modifier.fillMaxWidth().padding(48.dp)) }
                 state.items.isEmpty() && state.error != null ->
                     item(span = { GridItemSpan(maxLineSpan) }) { ErrorBox(state.error!!, { vm.reload() }, Modifier.fillMaxWidth().padding(24.dp)) }
                 state.items.isEmpty() && state.loadedPages > 0 ->
                     item(span = { GridItemSpan(maxLineSpan) }) { EmptyBox(emptyText, modifier = Modifier.fillMaxWidth().padding(48.dp)) }
             }
-            items(state.items.size, key = key?.let { k -> { i: Int -> k(state.items[i]) } }) { i -> item(state.items[i]) }
+            items(state.items.size, key = key?.let { k -> { i: Int -> k(state.items[i]) } }) { i ->
+                Box(Modifier.animateItem().then(if (i < 12) Modifier.appear(i) else Modifier)) { item(state.items[i]) }
+            }
             if (state.items.isNotEmpty() && state.loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) { LoadingBox(Modifier.fillMaxWidth().padding(16.dp)) }
             }
             if (state.items.isNotEmpty() && state.error != null) {
                 item(span = { GridItemSpan(maxLineSpan) }) { ErrorBox(state.error!!, { vm.loadMore() }, Modifier.fillMaxWidth()) }
             }
+        }
+        AnimatedVisibility(
+            showTop, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        ) {
+            SmallFloatingActionButton(
+                onClick = { scope.launch { if (gridState.firstVisibleItemIndex > 40) gridState.scrollToItem(0) else gridState.animateScrollToItem(0) } },
+                containerColor = Matte.colors.surface3, contentColor = Matte.colors.textStrong,
+            ) { Icon(Icons.Rounded.KeyboardArrowUp, "Back to top") }
         }
     }
 }
