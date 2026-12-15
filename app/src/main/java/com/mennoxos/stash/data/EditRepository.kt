@@ -257,6 +257,28 @@ class EditRepository(private val client: StashClient) {
     private fun rank(list: List<NameEntry>): List<NameEntry> =
         list.groupBy { it.id }.map { (_, v) -> v.first().copy(count = v.size) }.sortedByDescending { it.count }
 
+    /**
+     * Of the given ids, those that no longer exist on the server (deleted or merged since they were
+     * remembered). One query; a part is only asked for when it has ids, since an empty id list means
+     * "everything" to Stash.
+     */
+    suspend fun missingIds(tags: Set<String>, performers: Set<String>, studios: Set<String>, galleries: Set<String>): Map<String, Set<String>> {
+        val parts = listOf(
+            Triple("tags", tags, "findTags"), Triple("performers", performers, "findPerformers"),
+            Triple("studios", studios, "findStudios"), Triple("galleries", galleries, "findGalleries"),
+        ).filter { it.second.isNotEmpty() }
+        if (parts.isEmpty()) return emptyMap()
+        val q = "query(" + parts.joinToString(", ") { "\$${it.first}: [ID!]" } + ") { " +
+            parts.joinToString(" ") { "${it.third}(ids: \$${it.first}, filter: { per_page: -1 }) { ${it.first} { id } }" } + " }"
+        val d = client.query(q, JsonObject(parts.associate { it.first to ids(it.second) }))
+        return parts.associate { (key, wanted, field) ->
+            val found = (d[field] as? JsonObject)?.get(key)?.let { el ->
+                (el as? JsonArray)?.mapNotNull { (it as? JsonObject)?.get("id")?.let { id -> (id as? JsonPrimitive)?.content } }
+            }.orEmpty().toSet()
+            key to (wanted - found)
+        }.filterValues { it.isNotEmpty() }
+    }
+
     // ------------------------------------------------------------ writes
 
     suspend fun updateScene(id: String, performerIds: List<String>?, tagIds: List<String>?, studioId: String?, setStudio: Boolean, galleryIds: List<String>?, organized: Boolean?) {
@@ -339,9 +361,15 @@ class EditRepository(private val client: StashClient) {
         return found?.let { NameEntry(it.id, it.name) } ?: createTag(name)
     }
 
-    suspend fun sceneTags(id: String, add: String?, remove: String?, current: List<String>) {
-        val next = current.toMutableSet().apply { add?.let(::add); remove?.let(::remove) }
-        updateScene(id, null, next.toList(), null, false, null, null)
+    /** Adds or removes one tag on a scene without touching its other tags. */
+    suspend fun sceneTag(sceneId: String, tagId: String, add: Boolean) {
+        client.query(
+            "mutation(\$i: BulkSceneUpdateInput!) { bulkSceneUpdate(input: \$i) { id } }",
+            vars("i" to buildJsonObject {
+                put("ids", ids(listOf(sceneId)))
+                bulk("tag_ids", listOf(tagId), if (add) BulkMode.ADD else BulkMode.REMOVE)
+            }),
+        )
     }
 }
 
