@@ -157,9 +157,12 @@ data class Needs(val performer: Boolean, val gallery: Boolean, val performerSoft
         }
 
     companion object {
-        /** Scenes need a performer. Images need a gallery, and usually a performer (a soft hint). */
+        /**
+         * Images need a gallery. A performer is only a soft hint: many scenes are one-shots with
+         * nobody to name, and they still have to be markable as organized.
+         */
         fun of(target: EditTarget, d: Draft) = when (target) {
-            is EditTarget.SceneT -> Needs(performer = d.performers.isEmpty(), gallery = false, performerSoft = false)
+            is EditTarget.SceneT -> Needs(performer = false, gallery = false, performerSoft = d.performers.isEmpty())
             is EditTarget.Images -> Needs(performer = false, gallery = d.galleries.isEmpty(), performerSoft = d.performers.isEmpty())
         }
     }

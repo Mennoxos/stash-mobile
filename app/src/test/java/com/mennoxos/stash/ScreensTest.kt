@@ -91,10 +91,14 @@ class ScreensTest {
         settle(600)
         val saved = mock.mutations.last { it.startsWith("sceneUpdate:") }
         assertTrue(saved, "\"organized\":true" in saved && "performer_ids" in saved && "549" !in saved)
-        // The next scene has nobody yet: Done is refused and the card shakes.
-        rule.onNodeWithContentDescription("Done").click()
-        waitText("Add a performer first")
+        // The next scene has nobody (a one-shot): it can still be marked done, performer is only recommended.
+        waitText("Recommended")
         shot("12c-organize-needs")
+        val before = mock.mutations.size
+        rule.onNodeWithContentDescription("Done").click()
+        settle(800)
+        val noPerf = mock.mutations.drop(before).last { it.startsWith("sceneUpdate:") }
+        assertTrue(noPerf, "\"organized\":true" in noPerf && "performer_ids" !in noPerf)
         rule.onAllNodesWithText("Search").onFirst().click()
         waitText("Add performers")
         shot("12d-organize-picker")
