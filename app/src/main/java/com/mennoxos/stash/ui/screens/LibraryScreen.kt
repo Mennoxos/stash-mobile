@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Movie
@@ -76,6 +77,7 @@ fun LibraryScreen(nav: Nav) {
         Entry("Galleries", Icons.Rounded.Collections, Color(0xFF8C7BFF), { it.gallery_count }) { nav.list("galleries") },
         Entry("Images", Icons.Rounded.Image, Color(0xFFFF8C5A), { it.image_count }) { nav.list("images") },
         Entry("Markers", Icons.Rounded.Bookmarks, Color(0xFF5AD1E6), { null }) { nav.list("markers") },
+        Entry("Ratings & VS", Icons.Rounded.EmojiEvents, Color(0xFFFFC24B), { null }) { nav.ratings() },
     )
     MatteScaffold("Library", large = true) { pad ->
         LazyVerticalGrid(

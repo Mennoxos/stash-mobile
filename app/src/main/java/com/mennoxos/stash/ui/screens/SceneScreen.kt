@@ -126,6 +126,8 @@ import com.mennoxos.stash.ui.components.SceneRowCard
 import com.mennoxos.stash.ui.components.SectionHeader
 import com.mennoxos.stash.ui.components.StashImage
 import com.mennoxos.stash.ui.nav.Nav
+import com.mennoxos.stash.ratings.RKind
+import com.mennoxos.stash.ratings.RatingsPanel
 import com.mennoxos.stash.ui.theme.Matte
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -359,13 +361,18 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(c.surface).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Your rating", color = c.muted, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                RatingStars(s.rating100, vm::rate, size = 22.dp)
-                if ((s.o_counter ?: 0) > 0) {
-                    IconButton(onClick = { vm.addO(false) }) { Icon(Icons.Outlined.RemoveCircleOutline, "Remove an O", tint = c.muted) }
-                }
-            }
+            RatingsPanel(
+                RKind.Scene, s.id, s.rating100,
+                onNativeShown = { r -> vm.update { it.copy(rating100 = r) } },
+                onRateNative = vm::rate,
+                onPlayVs = { nav.vs("scene", s.id) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+                trailing = {
+                    if ((s.o_counter ?: 0) > 0) {
+                        IconButton(onClick = { vm.addO(false) }) { Icon(Icons.Outlined.RemoveCircleOutline, "Remove an O", tint = c.muted) }
+                    }
+                },
+            )
         }
         if (!s.details.isNullOrBlank()) {
             item {

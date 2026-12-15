@@ -1,0 +1,73 @@
+{
+  "elo": [
+    {
+      "name": "new vs new, a wins",
+      "a": {},
+      "b": {},
+      "winner": "a",
+      "expect": {
+        "a": 1520,
+        "b": 1480
+      }
+    },
+    {
+      "name": "new vs new, draw",
+      "a": {},
+      "b": {},
+      "winner": "d",
+      "expect": {
+        "a": 1500,
+        "b": 1500
+      }
+    },
+    {
+      "name": "favourite loses",
+      "a": {
+        "vs.elo": 1700,
+        "vs.wins": 40
+      },
+      "b": {
+        "vs.elo": 1500,
+        "vs.wins": 5
+      },
+      "winner": "b",
+      "expect": {
+        "a": 1687.8,
+        "b": 1530.4
+      }
+    },
+    {
+      "name": "settled vs new, a wins",
+      "a": {
+        "vs.elo": 1550,
+        "vs.wins": 20,
+        "vs.losses": 15
+      },
+      "b": {
+        "vs.elo": 1450,
+        "vs.losses": 3
+      },
+      "winner": "a",
+      "expect": {
+        "a": 1555.8,
+        "b": 1435.6
+      }
+    },
+    {
+      "name": "underdog draw",
+      "a": {
+        "vs.elo": 1400,
+        "vs.wins": 12
+      },
+      "b": {
+        "vs.elo": 1620,
+        "vs.wins": 9
+      },
+      "winner": "d",
+      "expect": {
+        "a": 1406.7,
+        "b": 1608.8
+      }
+    }
+  ]
+}

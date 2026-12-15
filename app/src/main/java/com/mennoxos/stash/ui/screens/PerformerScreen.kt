@@ -76,6 +76,8 @@ import com.mennoxos.stash.ui.components.StashImage
 import com.mennoxos.stash.ui.components.StatTile
 import com.mennoxos.stash.ui.nav.Nav
 import com.mennoxos.stash.ui.theme.Matte
+import com.mennoxos.stash.ratings.RKind
+import com.mennoxos.stash.ratings.RatingsPanel
 import kotlinx.coroutines.launch
 
 @Composable
@@ -135,10 +137,12 @@ fun PerformerScreen(nav: Nav, id: String) {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Rating", color = c.muted, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            RatingStars(perf.rating100, { r -> p = perf.copy(rating100 = r); scope.launch { runCatching { repo.ratePerformer(id, r) } } }, size = 20.dp)
-                        }
+                        RatingsPanel(
+                            RKind.Performer, id, perf.rating100,
+                            onNativeShown = { r -> p = p?.copy(rating100 = r) },
+                            onRateNative = { r -> p = p?.copy(rating100 = r); scope.launch { runCatching { repo.ratePerformer(id, r) } } },
+                            onPlayVs = { nav.vs("performer", id) },
+                        )
                         if (perf.tags.isNotEmpty()) {
                             Spacer(Modifier.height(10.dp))
                             ChipFlow { perf.tags.forEach { t -> MatteChip(t.name, onClick = { nav.tag(t.id) }) } }
