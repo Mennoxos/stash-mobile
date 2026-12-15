@@ -53,7 +53,12 @@ class ScreensTest {
     }
 
     private fun waitText(text: String, timeout: Long = 8000) {
-        rule.waitUntil(timeout) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            rule.waitUntil(timeout) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: Throwable) {
+            rule.onRoot().captureRoboImage("build/screens/failed-waiting.png")
+            throw AssertionError("Timed out waiting for \"$text\"", e)
+        }
     }
 
     private fun shot(name: String) {
@@ -67,6 +72,35 @@ class ScreensTest {
     }
 
     private fun SemanticsNodeInteraction.click() = performClick().also { settle(600) }
+
+    private fun organize() {
+        rule.onNodeWithText("Organize").click()
+        waitText("to go")
+        waitText("in filename")
+        shot("12-organize")
+        // One tap on a suggestion fills the performer; the card turns ready.
+        rule.onAllNodesWithText("Ava Lane").onFirst().click()
+        waitText("Ready")
+        shot("12b-organize-ready")
+        rule.onNodeWithContentDescription("Done").click()
+        settle(1200)
+        assertTrue(mock.mutations.any { it.startsWith("sceneUpdate:") && "\"organized\":true" in it && "performer_ids" in it })
+        // The next scene has nobody yet: Done is refused and the card shakes.
+        rule.onNodeWithContentDescription("Done").click()
+        waitText("Add a performer first")
+        shot("12c-organize-needs")
+        rule.onAllNodesWithText("Search").onFirst().click()
+        waitText("Add performers")
+        shot("12d-organize-picker")
+        rule.onNodeWithText("Done").click()
+        settle(800)
+        rule.onNodeWithText("Images").click()
+        waitText("images to go")
+        waitText("Needed")
+        shot("12e-organize-images")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle(800)
+    }
 
     @Test fun walkThroughScreens() {
         rule.mainClock.autoAdvance = true
@@ -89,7 +123,15 @@ class ScreensTest {
         rule.mainClock.autoAdvance = true
         settle(800)
         waitText("Markers")
+        waitText("Best part")
+        rule.onRoot().captureRoboImage("build/screens/04d-heat-bar.png")
         shot("04-scene")
+        rule.onNodeWithText("Edit").click()
+        waitText("Edit scene")
+        waitText("Search")
+        shot("04c-edit-sheet")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle(800)
         // Mid back-gesture: the page shrinks into a card over the list underneath.
         val back = rule.activity.onBackPressedDispatcher
         rule.runOnUiThread {
@@ -148,6 +190,8 @@ class ScreensTest {
 
         tab("Library")
         shot("07-library")
+        organize()
+        tab("Library")
         // Mid-way through opening a menu tile: the tile grows into the page, the menu sinks back.
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Performers").performClick()

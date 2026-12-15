@@ -99,6 +99,7 @@ fun LibraryScreen(nav: Nav) {
         ) {
             // Always there, at its full size: placeholders until the numbers arrive, so nothing below moves.
             item(span = { GridItemSpan(maxLineSpan) }, key = "overview") { Overview(stats) }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "organize") { OrganizeBanner { SharedKeys.armMenu(); nav.organize() } }
             items(browse.size) { i -> Box(Modifier.appear(i)) { CategoryCard(browse[i], stats) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(c.surface)) {

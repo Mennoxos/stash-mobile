@@ -82,6 +82,21 @@ class MockStash {
         }
     }
 
+    /** Unorganized scenes for the organizer: no performers yet, names hidden in the file path. */
+    private fun orgScene(i: Int) = buildJsonObject {
+        val id = i + 1
+        val name = performerNames[i % performerNames.size]
+        val file = name.lowercase().replace(' ', '.') + "-" + titles[i % titles.size].lowercase().replace(' ', '_') + "_1080p.mp4"
+        put("id", "$id"); put("title", ""); put("date", "2026-11-%02d".format(i % 27 + 1)); put("organized", false)
+        putJsonArray("files") { add(buildJsonObject { put("path", "/media/inbox/${studioNames[i % studioNames.size]}/$file"); put("basename", file); put("duration", 600.0 + i * 13); put("width", 1920); put("height", 1080) }) }
+        putJsonObject("paths") { put("screenshot", url("/scene/$id/screenshot")); put("preview", url("/scene/$id/preview")) }
+        putJsonArray("performers") { if (i % 3 == 2) add(perf(i)) }
+        putJsonArray("tags") { if (i % 2 == 1) add(tag(i)) }
+        putJsonArray("galleries") {}
+    }
+
+    val mutations = mutableListOf<String>()
+
     private fun performerFull(i: Int) = buildJsonObject {
         val n = i % performerNames.size
         put("id", "${n + 1}"); put("name", performerNames[n]); put("image_path", url("/performer/${n + 1}/image"))
@@ -104,18 +119,33 @@ class MockStash {
                 put("performer_count", 316); put("studio_count", 41); put("group_count", 12); put("tag_count", 288); put("total_o_count", 96); put("total_play_count", 2210); put("scenes_played", 640)
             }
             if ("plugins {" in q && "configuration" !in q) putJsonArray("plugins") {
-                listOf("matte-stash").forEach { add(buildJsonObject { put("id", it); put("name", it); put("enabled", true) }) }
+                listOf("matte-stash", "stash-stats").forEach { add(buildJsonObject { put("id", it); put("name", it); put("enabled", true) }) }
             }
             if ("configuration { plugins }" in q) putJsonObject("configuration") {
                 putJsonObject("plugins") {
                     putJsonObject("matte-stash") { put("accent", "steel") }
                 }
             }
-            if ("findScenes(" in q) {
+            if ("findScenes(" in q && "fragment OrgScene" in q) {
+                put("findScenes", buildJsonObject { put("count", 37); put("scenes", JsonArray((0 until 12).map { orgScene(it) })) })
+            } else if ("findScenes(" in q) {
                 val n = if ("per_page: -1" in q) 6 else 24
                 put("findScenes", page("scenes", (0 until n).map { scene(it) }))
             }
-            if ("findScene(" in q) put("findScene", scene(((vars["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1) - 1).coerceAtLeast(0), full = true))
+            if ("findScene(" in q && "fragment OrgScene" in q) put("findScene", orgScene(((vars["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1) - 1).coerceAtLeast(0)))
+            if ("runPluginOperation" in q) {
+                val a = vars["a"] as? JsonObject
+                if (a?.get("q")?.jsonPrimitive?.content == "hotspots") put("runPluginOperation", buildJsonObject {
+                    put("duration", 20.0)
+                    putJsonArray("buckets") { for (k in 0 until 100) add(JsonPrimitive(1.0 + 4.0 * kotlin.math.exp(-((k - 62) * (k - 62)) / 40.0) + 1.5 * kotlin.math.exp(-((k - 25) * (k - 25)) / 30.0))) }
+                }) else put("runPluginOperation", buildJsonObject { put("events", 1) })
+                mutations += "runPluginOperation:" + (a?.get("op")?.jsonPrimitive?.content ?: "")
+            }
+            listOf("sceneUpdate", "performerCreate", "tagCreate", "studioCreate", "galleryCreate").forEach { m ->
+                if ("$m(" in q) { mutations += m + ":" + vars.toString(); putJsonObject(m) { put("id", "99") } }
+            }
+            if ("bulkImageUpdate(" in q) { mutations += "bulkImageUpdate:" + vars.toString(); putJsonArray("bulkImageUpdate") {} }
+            if ("findScene(" in q && "fragment OrgScene" !in q) put("findScene", scene(((vars["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1) - 1).coerceAtLeast(0), full = true))
             if ("findPerformers(" in q) put("findPerformers", page("performers", (0 until 10).map { performerFull(it) }))
             if ("findPerformer(" in q) put("findPerformer", performerFull((vars["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1) - 1))
             if ("findStudios(" in q) put("findStudios", page("studios", (0 until 4).map { k -> buildJsonObject { put("id", "${k + 1}"); put("name", studioNames[k]); put("scene_count", 40 + k); put("performer_count", 9 + k); put("image_path", url("/studio/${k + 1}/image")) } }))
@@ -127,7 +157,10 @@ class MockStash {
             if ("findGroups(" in q) put("findGroups", page("groups", listOf()))
             if ("findImages(" in q) put("findImages", page("images", (0 until 18).map { k -> buildJsonObject {
                 put("id", "${k + 1}"); putJsonObject("paths") { put("thumbnail", url("/image/${k + 1}/thumb")); put("image", url("/image/${k + 1}/full")) }
-                putJsonArray("visual_files") { add(buildJsonObject { put("width", if (k % 3 == 0) 1200 else 800); put("height", if (k % 3 == 0) 800 else 1200) }) }
+                putJsonArray("visual_files") { add(buildJsonObject {
+                    put("width", if (k % 3 == 0) 1200 else 800); put("height", if (k % 3 == 0) 800 else 1200)
+                    put("path", "/media/sets/" + listOf("ava_lane-beach_day", "mia stone polaroids", "rooftop_shoot")[k / 7 % 3] + "/IMG_%04d.jpg".format(k))
+                }) }
             } }))
             if ("findSceneMarkers(" in q) put("findSceneMarkers", page("scene_markers", listOf()))
             if ("sceneSaveActivity" in q) put("sceneSaveActivity", true)
