@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -139,7 +140,11 @@ fun OrganizeScreen(nav: Nav) {
     LaunchedEffect(Unit) { vm.toast.collect { toast = it } }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.preview.pause() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (vm.deck.value.firstOrNull() is EditTarget.SceneT) vm.preview.exo.play() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (vm.deck.value.firstOrNull() is EditTarget.SceneT) vm.preview.exo.play()
+        // Back from Stash's web UI or elsewhere: pick up files that became unorganized meanwhile.
+        vm.refresh()
+    }
 
     // The card's fling is driven from here so the buttons and the swipe share one animation.
     val deckState = rememberDeckState()
@@ -168,7 +173,7 @@ fun OrganizeScreen(nav: Nav) {
             when {
                 error != null && deck.isEmpty() -> ErrorBox(error!!, onRetry = { vm.reload() })
                 loading && deck.isEmpty() -> DeckSkeleton()
-                deck.isEmpty() -> AllDone(kind, queue, doneToday)
+                deck.isEmpty() -> AllDone(kind, queue, doneToday, onCheckAgain = { vm.reload() })
                 else -> {
                     val s = session
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -574,7 +579,7 @@ private fun DeckSkeleton() {
 }
 
 @Composable
-private fun AllDone(kind: OrgKind, queue: OrgQueue, doneToday: Int) {
+private fun AllDone(kind: OrgKind, queue: OrgQueue, doneToday: Int, onCheckAgain: () -> Unit) {
     val c = Matte.colors
     val pop = remember { Animatable(0.4f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow)) }
@@ -591,5 +596,12 @@ private fun AllDone(kind: OrgKind, queue: OrgQueue, doneToday: Int) {
             "No ${if (kind == OrgKind.Scenes) "scenes" else "images"} left in “${queue.label}”." + if (doneToday > 0) " You organized $doneToday today." else "",
             color = c.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        Spacer(Modifier.height(18.dp))
+        // Files can become unorganized again from Stash's web UI while this screen is open.
+        androidx.compose.material3.FilledTonalButton(onClick = onCheckAgain) {
+            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Check again")
+        }
     }
 }
