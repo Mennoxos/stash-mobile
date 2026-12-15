@@ -35,6 +35,18 @@ object Catalog {
     suspend fun tags(repo: EditRepository) = lock.withLock { checkServer(); tags ?: repo.allTags().also { tags = it } }
     suspend fun studios(repo: EditRepository) = lock.withLock { checkServer(); studios ?: repo.allStudios().also { studios = it } }
 
+    /** Drops the cached names, so the next look reads them fresh from the server. */
+    suspend fun clear() = lock.withLock { performers = null; tags = null; studios = null }
+
+    suspend fun forget(field: Field, ids: Set<String>) = lock.withLock {
+        when (field) {
+            Field.Performers -> performers = performers?.filter { it.id !in ids }
+            Field.Tags -> tags = tags?.filter { it.id !in ids }
+            Field.Studio -> studios = studios?.filter { it.id !in ids }
+            Field.Gallery -> Unit
+        }
+    }
+
     suspend fun add(field: Field, e: NameEntry) = lock.withLock {
         when (field) {
             Field.Performers -> performers = performers?.let { listOf(e) + it }
@@ -66,12 +78,20 @@ class Recents(context: Context) {
     private val sp = context.getSharedPreferences("organize", Context.MODE_PRIVATE)
     private val ser = ListSerializer(NameEntry.serializer())
 
+    // Ids only mean something on the server they came from.
+    private fun key(field: Field) = "recent_${field.name}_" + (StashApp.container.server.value?.url ?: "").hashCode().toUInt().toString(16)
+
     fun get(field: Field): List<NameEntry> =
-        sp.getString("recent_${field.name}", null)?.let { runCatching { StashJson.decodeFromString(ser, it) }.getOrNull() } ?: emptyList()
+        sp.getString(key(field), null)?.let { runCatching { StashJson.decodeFromString(ser, it) }.getOrNull() } ?: emptyList()
 
     fun push(field: Field, e: NameEntry) {
         val list = (listOf(e.copy(aliases = emptyList())) + get(field).filter { it.id != e.id }).take(16)
-        sp.edit().putString("recent_${field.name}", StashJson.encodeToString(ser, list)).apply()
+        sp.edit().putString(key(field), StashJson.encodeToString(ser, list)).apply()
+    }
+
+    fun forget(field: Field, ids: Set<String>) {
+        val list = get(field).filter { it.id !in ids }
+        sp.edit().putString(key(field), StashJson.encodeToString(ser, list)).apply()
     }
 
     /** Files organized today, for the little counter in the organizer. */
@@ -321,7 +341,41 @@ class EditSession(val target: EditTarget, private val scope: CoroutineScope, pri
     fun needs(): Needs = Needs.of(target, _draft.value)
 
     /** Writes the draft; [organized] true also marks the file(s) as organized. */
-    suspend fun save(organized: Boolean?) {
+    /**
+     * Writes the draft; [organized] true also marks the file(s) as organized. Returns the names of
+     * picks that were skipped because they no longer exist in Stash (deleted or merged since they
+     * were remembered); they are also dropped from the draft, the recent chips and the name cache.
+     */
+    suspend fun save(organized: Boolean?): List<String> {
+        val dropped = dropMissing()
+        write(organized)
+        return dropped
+    }
+
+    private suspend fun dropMissing(): List<String> {
+        val d = _draft.value
+        val i = initial
+        fun added(l: List<NameEntry>, base: List<NameEntry>) = l.map { it.id }.toSet() - base.map { it.id }.toSet()
+        val missing = runCatching {
+            repo.missingIds(
+                tags = added(d.tags, i.tags), performers = added(d.performers, i.performers),
+                studios = setOfNotNull(d.studio?.id?.takeIf { it != i.studio?.id }), galleries = added(d.galleries, i.galleries),
+            )
+        }.getOrElse { return emptyList() } // Can't check (old Stash?): save as before.
+        if (missing.isEmpty()) return emptyList()
+        val byField = mapOf(Field.Tags to "tags", Field.Performers to "performers", Field.Studio to "studios", Field.Gallery to "galleries")
+        val names = mutableListOf<String>()
+        for ((field, key) in byField) {
+            val gone = missing[key] ?: continue
+            names += d.list(field).filter { it.id in gone }.map { it.name }
+            recents.forget(field, gone)
+            Catalog.forget(field, gone)
+            gone.forEach { remove(field, it) }
+        }
+        return names
+    }
+
+    private suspend fun write(organized: Boolean?) {
         val d = _draft.value
         val i = initial
         when (target) {

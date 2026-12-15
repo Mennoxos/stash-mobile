@@ -74,6 +74,8 @@ class ScreensTest {
     private fun SemanticsNodeInteraction.click() = performClick().also { settle(600) }
 
     private fun organize() {
+        // A tag remembered from earlier that was since deleted on the server (Mika's FOREIGN KEY error).
+        com.mennoxos.stash.organize.Recents(rule.activity).push(com.mennoxos.stash.organize.Field.Tags, com.mennoxos.stash.data.NameEntry("549", "Old tag"))
         rule.onNodeWithText("Organize").click()
         waitText("to go")
         waitText("in filename")
@@ -82,9 +84,13 @@ class ScreensTest {
         rule.onAllNodesWithText("Ava Lane").onFirst().click()
         waitText("Ready")
         shot("12b-organize-ready")
+        rule.onNodeWithText("Old tag").click()
+        settle(300)
         rule.onNodeWithContentDescription("Done").click()
-        settle(1200)
-        assertTrue(mock.mutations.any { it.startsWith("sceneUpdate:") && "\"organized\":true" in it && "performer_ids" in it })
+        waitText("no longer in Stash")
+        settle(600)
+        val saved = mock.mutations.last { it.startsWith("sceneUpdate:") }
+        assertTrue(saved, "\"organized\":true" in saved && "performer_ids" in saved && "549" !in saved)
         // The next scene has nobody yet: Done is refused and the card shakes.
         rule.onNodeWithContentDescription("Done").click()
         waitText("Add a performer first")

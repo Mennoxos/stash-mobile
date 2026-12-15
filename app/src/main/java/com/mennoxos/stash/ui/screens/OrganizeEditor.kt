@@ -392,7 +392,12 @@ fun SceneEditSheet(sceneId: String, onSaved: () -> Unit, onDismiss: () -> Unit) 
         saving = true
         scope.launch {
             runCatching { s.save(if (markOrganized) true else null) }
-                .onSuccess { onSaved(); onDismiss() }
+                .onSuccess { skipped ->
+                    if (skipped.isNotEmpty()) android.widget.Toast.makeText(
+                        context, "Saved without " + skipped.joinToString(", ") { "“$it”" } + ": no longer in Stash", android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    onSaved(); onDismiss()
+                }
                 .onFailure { error = it.message; saving = false }
         }
     }

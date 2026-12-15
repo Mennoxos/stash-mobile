@@ -62,7 +62,11 @@ class OrganizeViewModel(app: Application) : AndroidViewModel(app) {
     /** Muted, looping preview of the top scene card. */
     val preview = StashPlayer(app, source = "organize").apply { reportPlayback = false }
 
-    init { reload() }
+    init {
+        // Fresh names each time the organizer opens: tags or performers may have been deleted or merged on the web.
+        viewModelScope.launch { Catalog.clear() }
+        reload()
+    }
 
     fun setKind(k: OrgKind) {
         if (kind.value == k) return
@@ -200,10 +204,10 @@ class OrganizeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 when (verdict) {
-                    Verdict.Done -> s.save(organized = true)
-                    Verdict.Later -> if (s.dirty) s.save(organized = null)
+                    Verdict.Done -> skipped(s.save(organized = true))
+                    Verdict.Later -> if (s.dirty) skipped(s.save(organized = null))
                     Verdict.Flag -> {
-                        if (s.dirty) s.save(organized = null)
+                        if (s.dirty) skipped(s.save(organized = null))
                         flag(target, ids, add = true)
                     }
                 }
@@ -214,13 +218,15 @@ class OrganizeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun skipped(names: List<String>) {
+        if (names.isNotEmpty()) toast.tryEmit("Saved without " + names.joinToString(", ") { "“$it”" } + ": no longer in Stash")
+    }
+
     private suspend fun flag(target: EditTarget, ids: List<String>, add: Boolean) {
         val tag = repo.ensureTag(FLAG_TAG)
         when (target) {
-            is EditTarget.SceneT -> {
-                val current = target.scene.tags.map { it.id }
-                repo.sceneTags(target.scene.id, add = if (add) tag.id else null, remove = if (add) null else tag.id, current = current)
-            }
+            // ADD / REMOVE just this tag, so tags picked in the editor (or on the web) are left alone.
+            is EditTarget.SceneT -> repo.sceneTag(target.scene.id, tag.id, add)
             is EditTarget.Images -> repo.bulkImages(ids, addTags = if (add) setOf(tag.id) else emptySet(), removeTags = if (add) emptySet() else setOf(tag.id))
         }
         if (add) toast.tryEmit(if (ids.size > 1) "${ids.size} images marked for deletion" else "Marked for deletion")

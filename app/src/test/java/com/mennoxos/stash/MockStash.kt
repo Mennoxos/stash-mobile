@@ -96,6 +96,8 @@ class MockStash {
     }
 
     val mutations = mutableListOf<String>()
+    /** Tags the app may still remember but that were deleted on the server. */
+    val deletedTags = setOf("549")
 
     private fun performerFull(i: Int) = buildJsonObject {
         val n = i % performerNames.size
@@ -141,7 +143,7 @@ class MockStash {
                 }) else put("runPluginOperation", buildJsonObject { put("events", 1) })
                 mutations += "runPluginOperation:" + (a?.get("op")?.jsonPrimitive?.content ?: "")
             }
-            listOf("sceneUpdate", "performerCreate", "tagCreate", "studioCreate", "galleryCreate").forEach { m ->
+            listOf("sceneUpdate", "bulkSceneUpdate", "performerCreate", "tagCreate", "studioCreate", "galleryCreate").forEach { m ->
                 if ("$m(" in q) { mutations += m + ":" + vars.toString(); putJsonObject(m) { put("id", "99") } }
             }
             if ("bulkImageUpdate(" in q) { mutations += "bulkImageUpdate:" + vars.toString(); putJsonArray("bulkImageUpdate") {} }
@@ -149,7 +151,9 @@ class MockStash {
             if ("findPerformers(" in q) put("findPerformers", page("performers", (0 until 10).map { performerFull(it) }))
             if ("findPerformer(" in q) put("findPerformer", performerFull((vars["id"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1) - 1))
             if ("findStudios(" in q) put("findStudios", page("studios", (0 until 4).map { k -> buildJsonObject { put("id", "${k + 1}"); put("name", studioNames[k]); put("scene_count", 40 + k); put("performer_count", 9 + k); put("image_path", url("/studio/${k + 1}/image")) } }))
-            if ("findTags(" in q) put("findTags", page("tags", (0 until 10).map { k -> buildJsonObject { put("id", "${k + 1}"); put("name", tagNames[k]); put("scene_count", 100 - k * 7); put("performer_count", 20 - k); put("image_path", url("/tag/${k + 1}/image")) } }))
+            if ("findTags(ids:" in q) put("findTags", buildJsonObject {
+                putJsonArray("tags") { (vars["tags"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }.filter { it !in deletedTags }.forEach { id -> add(buildJsonObject { put("id", id) }) } }
+            }) else if ("findTags(" in q) put("findTags", page("tags", (0 until 10).map { k -> buildJsonObject { put("id", "${k + 1}"); put("name", tagNames[k]); put("scene_count", 100 - k * 7); put("performer_count", 20 - k); put("image_path", url("/tag/${k + 1}/image")) } }))
             if ("findGalleries(" in q) put("findGalleries", page("galleries", (0 until 8).map { k -> buildJsonObject {
                 put("id", "${k + 1}"); put("title", listOf("Beach day", "Studio set", "Golden hour", "City lights", "Backstage", "Poolside", "Rooftop", "Polaroids")[k])
                 put("image_count", 12 + k * 5); putJsonObject("paths") { put("cover", url("/gallery/${k + 1}/cover")) }
