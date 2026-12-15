@@ -86,6 +86,7 @@ fun LibraryScreen(nav: Nav) {
             stats?.let { st ->
                 item(span = { GridItemSpan(maxLineSpan) }) { Overview(st) }
             }
+            item(span = { GridItemSpan(maxLineSpan) }) { OrganizeBanner { nav.organize() } }
             items(browse.size) { i -> Box(Modifier.appear(i)) { CategoryCard(browse[i], stats) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(c.surface)) {

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -136,6 +137,7 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
     val error = MutableStateFlow<String?>(null)
     val sprites = MutableStateFlow<SpriteSheet?>(null)
     val related = MutableStateFlow<List<Scene>>(emptyList())
+    val heat = MutableStateFlow<com.mennoxos.stash.data.HeatMap?>(null)
     val player = StashPlayer(app, source = "player")
     private var loadedId: String? = null
 
@@ -151,6 +153,7 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
                 val start = startAt ?: if (settings.resumePlayback) (s.resume_time ?: 0.0).let { if (s.duration > 0 && it > s.duration - 5) 0.0 else it } else 0.0
                 player.load(s, start, play = settings.autoplay, preferDirect = settings.preferDirect)
                 launch { sprites.value = Sprites.load(s.paths.vtt, s.paths.sprite) }
+                if (settings.heatBar) launch { heat.value = runCatching { c.heat.load(s.id, s.duration) }.getOrNull() }
                 launch {
                     val p = s.performers.firstOrNull()
                     val scope = when {
@@ -170,6 +173,12 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
 
     fun update(f: (Scene) -> Scene) { scene.value = scene.value?.let(f) }
 
+    /** Re-reads the scene after an edit, without touching the player. */
+    fun refresh() {
+        val id = loadedId ?: return
+        viewModelScope.launch { runCatching { c.repo.scene(id) }.getOrNull()?.let { fresh -> scene.value = fresh } }
+    }
+
     fun rate(r: Int?) {
         val s = scene.value ?: return
         update { it.copy(rating100 = r) }
@@ -180,6 +189,11 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
         val s = scene.value ?: return
         viewModelScope.launch {
             runCatching { if (add) c.repo.addO(s.id) else c.repo.removeO(s.id) }.onSuccess { n -> update { it.copy(o_counter = n) } }
+            if (add && c.settings.value.heatBar) {
+                // An O marks a moment: it warms the heat bar there.
+                val at = player.exo.currentPosition / 1000.0
+                if (at > 0) runCatching { c.heat.recordO(s.id, at); heat.value = c.heat.load(s.id, s.duration) }
+            }
         }
     }
 
@@ -214,6 +228,7 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
     val sprites by vm.sprites.collectAsStateWithLifecycle()
     val related by vm.related.collectAsStateWithLifecycle()
     val pstate by vm.player.state.collectAsStateWithLifecycle()
+    val heatMap by vm.heat.collectAsStateWithLifecycle()
     val settings by StashApp.container.settings.collectAsStateWithLifecycle()
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val config = LocalConfiguration.current
@@ -273,6 +288,7 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
                 fullscreen = immersive, onFullscreen = { fullscreen = it }, onBack = { if (fullscreen) fullscreen = false else nav.back() },
                 seekSeconds = settings.seekSeconds, modifier = Modifier.fillMaxSize(), minimal = activity.inPip,
                 upNext = next, onNext = next?.let { n -> { nav.replaceScene(n.id) } },
+                heat = heatMap,
             )
             // Poster until the first frame, so the open animation lands on a picture, not black.
             val started = pstate.position > 0 || pstate.isPlaying || pstate.error != null
@@ -314,6 +330,8 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
     val related by vm.related.collectAsStateWithLifecycle()
     val ps by vm.player.state.collectAsStateWithLifecycle()
     var markerDialog by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    if (editing) SceneEditSheet(s.id, onSaved = { vm.refresh() }, onDismiss = { editing = false })
     var expanded by remember { mutableStateOf(false) }
     var showFile by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -343,6 +361,7 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp).appear(1), horizontalArrangement = Arrangement.SpaceEvenly) {
                 ActionButton(Icons.Rounded.Favorite, (s.o_counter ?: 0).let { n -> if (n > 0) "$n O" else "Add O" }, tint = c.like, active = (s.o_counter ?: 0) > 0) { vm.addO(true) }
                 ActionButton(Icons.Rounded.CheckCircle, if (s.organized) "Organized" else "Organize", tint = c.good, active = s.organized) { vm.toggleOrganized() }
+                ActionButton(Icons.Rounded.Edit, "Edit") { editing = true }
                 ActionButton(Icons.Rounded.BookmarkAdd, "Marker") { markerDialog = true }
                 ActionButton(Icons.Rounded.Bolt, "Shorts") {
                     val p = s.performers.firstOrNull()

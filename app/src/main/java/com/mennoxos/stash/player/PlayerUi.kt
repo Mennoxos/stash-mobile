@@ -184,6 +184,7 @@ fun StashVideoPlayer(
     minimal: Boolean = false,
     upNext: Scene? = null,
     onNext: (() -> Unit)? = null,
+    heat: com.mennoxos.stash.data.HeatMap? = null,
 ) {
     val state by player.state.collectAsStateWithLifecycle()
     val settings by StashApp.container.settings.collectAsStateWithLifecycle()
@@ -459,10 +460,14 @@ fun StashVideoPlayer(
                     if (scrubbing != null && sprites != null && hud == null) {
                         SpritePreview(sprites, scrubbing!! * dur / 1000.0, frac, width)
                     }
+                    if (heat != null && !minimal) {
+                        BestPartPill(heat, state.position / 1000.0, visible = scrubbing == null, onJump = { sec -> player.seekTo((sec * 1000).toLong()); touch() })
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Fmt.durationMs((frac * dur).toLong()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                             BufferTrack(state.bufferedPosition.toFloat() / dur)
+                            if (heat != null) HeatCurve(heat, frac, scrubbing != null)
                             MarkerTicks(markers, dur / 1000.0)
                             Slider(
                                 value = frac,

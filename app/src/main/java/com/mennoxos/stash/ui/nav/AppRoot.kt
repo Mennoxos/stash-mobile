@@ -126,6 +126,7 @@ class Nav(private val c: NavHostController) {
     fun shorts(scope: Scope) = c.navigate("shortsfor?kind=${e(scope.kind)}&id=${e(scope.id)}&name=${e(scope.name)}")
     fun images(startIndex: Int) = c.navigate("viewer/$startIndex")
     fun settings() = c.navigate("settings")
+    fun organize() = c.navigate("organize")
     fun search() = c.navigate("search")
     fun tab(route: String) = c.navigate(route) {
         popUpTo(c.graph.findStartDestination().id) { saveState = true }
@@ -262,6 +263,7 @@ fun AppRoot(activity: MainActivity) {
                     screen("viewer/{start}") { ImageViewerScreen(nav, it.arguments?.getString("start")?.toIntOrNull() ?: 0) }
                     screen("settings") { SettingsScreen(nav) }
                     screen("search") { SearchScreen(nav) }
+                    screen("organize") { com.mennoxos.stash.ui.screens.OrganizeScreen(nav) }
                 }
             }
         }
