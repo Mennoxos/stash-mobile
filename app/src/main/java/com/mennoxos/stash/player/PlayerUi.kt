@@ -126,13 +126,18 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Bare video surface (no Media3 controller); controls are drawn in Compose. */
+/**
+ * Bare video surface (no Media3 controller); controls are drawn in Compose. [texture] draws into a
+ * TextureView, which takes part in Compose animations (shared element flights, fades, rounded
+ * clips); the default SurfaceView is cheaper but punches a hole that can't move with the UI.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoSurface(player: StashPlayer, modifier: Modifier = Modifier, zoom: Boolean = false, keepScreenOn: Boolean = true) {
+fun VideoSurface(player: StashPlayer, modifier: Modifier = Modifier, zoom: Boolean = false, keepScreenOn: Boolean = true, texture: Boolean = false) {
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            val view = if (texture) android.view.LayoutInflater.from(ctx).inflate(com.mennoxos.stash.R.layout.player_texture, null) as PlayerView else PlayerView(ctx)
+            view.apply {
                 useController = false
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 setKeepContentOnPlayerReset(true)
@@ -184,6 +189,7 @@ fun StashVideoPlayer(
     minimal: Boolean = false,
     upNext: Scene? = null,
     onNext: (() -> Unit)? = null,
+    heat: com.mennoxos.stash.data.HeatMap? = null,
 ) {
     val state by player.state.collectAsStateWithLifecycle()
     val settings by StashApp.container.settings.collectAsStateWithLifecycle()
@@ -227,7 +233,7 @@ fun StashVideoPlayer(
 
     BoxWithConstraints(modifier.background(Color.Black)) {
         val width = constraints.maxWidth
-        VideoSurface(player, Modifier.fillMaxSize(), zoom = zoom, keepScreenOn = state.isPlaying)
+        VideoSurface(player, Modifier.fillMaxSize(), zoom = zoom, keepScreenOn = state.isPlaying, texture = true)
 
         // ---- gestures ----
         val gesturesOn = settings.gestures && !locked && !minimal
@@ -459,10 +465,14 @@ fun StashVideoPlayer(
                     if (scrubbing != null && sprites != null && hud == null) {
                         SpritePreview(sprites, scrubbing!! * dur / 1000.0, frac, width)
                     }
+                    if (heat != null && !minimal) {
+                        BestPartPill(heat, state.position / 1000.0, visible = scrubbing == null, onJump = { sec -> player.seekTo((sec * 1000).toLong()); touch() })
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Fmt.durationMs((frac * dur).toLong()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                             BufferTrack(state.bufferedPosition.toFloat() / dur)
+                            if (heat != null) HeatCurve(heat, frac, scrubbing != null)
                             MarkerTicks(markers, dur / 1000.0)
                             Slider(
                                 value = frac,

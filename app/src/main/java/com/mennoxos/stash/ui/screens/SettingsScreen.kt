@@ -137,6 +137,8 @@ fun SettingsScreen(nav: Nav) {
 
             Group("Tracking") {
                 Toggle("Save resume point and play count in Stash", s.trackActivity) { v -> set { it.copy(trackActivity = v) } }
+                Toggle("Heat bar", s.heatBar, sub = "Shows the most watched parts on the seek bar, with a Best part jump") { v -> set { it.copy(heatBar = v) } }
+                Toggle("Share phone viewing with Stash Stats", s.shareHeat, sub = "If the Stats plugin is installed, the heat bar is shared with the web and your other devices") { v -> set { it.copy(shareHeat = v) } }
             }
             Text("Stash Mobile ${BuildConfig.VERSION_NAME}", color = c.muted, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 24.dp))

@@ -85,7 +85,8 @@ fun PerformerScreen(nav: Nav, id: String) {
     val c = Matte.colors
     val repo = StashApp.container.repo
     val scope = rememberCoroutineScope()
-    var p by remember { mutableStateOf<Performer?>(null) }
+    // Start from the card's copy so the photo is there while the page flies in; the full one replaces it.
+    var p by remember { mutableStateOf(SharedKeys.peek<Performer>("performer", id)) }
     var error by remember { mutableStateOf<String?>(null) }
     var showFacts by remember { mutableStateOf(false) }
     val sharedKey = remember(id) { SharedKeys.take("performer", id) }

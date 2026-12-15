@@ -27,8 +27,10 @@ class AppContainer(app: Application) {
     val prefs = Prefs(app)
     val client = StashClient()
     val repo = StashRepository(client)
+    val edit = com.mennoxos.stash.data.EditRepository(client)
     val redgifs = RedGifsClient(client.http)
     val downloads = Downloads(app, client, redgifs)
+    val heat = com.mennoxos.stash.data.HeatRepository(app, repo)
     val reporter = PlaybackReporter(repo, scope)
     val ratings = com.mennoxos.stash.ratings.RatingsRepository(client, scope)
 

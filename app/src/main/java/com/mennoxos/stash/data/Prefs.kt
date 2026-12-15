@@ -36,6 +36,8 @@ data class AppSettings(
     val preferDirect: Boolean = true,   // try the original file first, fall back to transcodes
     val seekSeconds: Int = 10,
     val trackActivity: Boolean = true,  // resume point and play count in Stash
+    val heatBar: Boolean = true,        // "most watched" curve on the seek bar
+    val shareHeat: Boolean = true,      // send phone sessions to the Stash Stats plugin (when installed)
     val autoNext: Boolean = true,       // play the next scene when one ends
     val gestures: Boolean = true,       // swipe for volume / brightness / seeking in the player
     val holdSpeed: Float = 2f,          // speed while holding the video
@@ -75,6 +77,8 @@ class Prefs(private val context: Context) {
         val preferDirect = booleanPreferencesKey("prefer_direct")
         val seekSeconds = intPreferencesKey("seek_seconds")
         val trackActivity = booleanPreferencesKey("track_activity")
+        val heatBar = booleanPreferencesKey("heat_bar")
+        val shareHeat = booleanPreferencesKey("share_heat")
         val autoNext = booleanPreferencesKey("auto_next")
         val gestures = booleanPreferencesKey("gestures")
         val holdSpeed = floatPreferencesKey("hold_speed")
@@ -152,6 +156,8 @@ class Prefs(private val context: Context) {
             p[K.preferDirect] = s.preferDirect
             p[K.seekSeconds] = s.seekSeconds
             p[K.trackActivity] = s.trackActivity
+            p[K.heatBar] = s.heatBar
+            p[K.shareHeat] = s.shareHeat
             p[K.autoNext] = s.autoNext
             p[K.gestures] = s.gestures
             p[K.holdSpeed] = s.holdSpeed
@@ -189,6 +195,8 @@ class Prefs(private val context: Context) {
             preferDirect = this[K.preferDirect] ?: d.preferDirect,
             seekSeconds = this[K.seekSeconds] ?: d.seekSeconds,
             trackActivity = this[K.trackActivity] ?: d.trackActivity,
+            heatBar = this[K.heatBar] ?: d.heatBar,
+            shareHeat = this[K.shareHeat] ?: d.shareHeat,
             autoNext = this[K.autoNext] ?: d.autoNext,
             gestures = this[K.gestures] ?: d.gestures,
             holdSpeed = this[K.holdSpeed] ?: d.holdSpeed,

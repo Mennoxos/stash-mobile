@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateDp
@@ -53,6 +54,9 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import com.mennoxos.stash.ui.components.LocalNavScope
 import com.mennoxos.stash.ui.components.LocalSharedScope
+import com.mennoxos.stash.ui.components.Hero
+import com.mennoxos.stash.ui.components.SharedKeys
+import com.mennoxos.stash.ui.components.MenuPage
 import com.mennoxos.stash.ui.components.rememberHaptics
 import com.mennoxos.stash.ui.theme.Motion
 import androidx.compose.foundation.layout.Box
@@ -113,32 +117,36 @@ import com.mennoxos.stash.ratings.VsScreen
 class Nav(private val c: NavHostController) {
     private fun e(s: String) = Uri.encode(s)
     fun back() = c.popBackStack()
-    fun scene(id: String, t: Double? = null) = c.navigate("scene/$id" + (t?.let { "?t=$it" } ?: ""))
+    /** Pushes [route]; when a card or tile was just tapped, the new entry is marked to morph out of it. */
+    private fun go(route: String) { c.navigate(route); SharedKeys.bind(c.currentBackStackEntry?.id) }
+    fun scene(id: String, t: Double? = null) = go("scene/$id" + (t?.let { "?t=$it" } ?: ""))
     /** Opens [id] in place of the current scene (up next), so back still goes where you came from. */
     fun replaceScene(id: String) {
         val current = c.currentBackStackEntry?.destination?.id
+        SharedKeys.disarm()
         c.navigate("scene/$id") { if (current != null) popUpTo(current) { inclusive = true } }
     }
-    fun performer(id: String) = c.navigate("performer/$id")
-    fun studio(id: String) = c.navigate("entity/studio/$id")
-    fun tag(id: String) = c.navigate("entity/tag/$id")
-    fun group(id: String) = c.navigate("entity/group/$id")
-    fun gallery(id: String) = c.navigate("gallery/$id")
-    fun list(kind: String) = c.navigate("list/$kind")
-    fun scenes(scope: Scope) = c.navigate("scenes?kind=${e(scope.kind)}&id=${e(scope.id)}&name=${e(scope.name)}")
-    fun shorts(scope: Scope) = c.navigate("shortsfor?kind=${e(scope.kind)}&id=${e(scope.id)}&name=${e(scope.name)}")
-    fun images(startIndex: Int) = c.navigate("viewer/$startIndex")
-    fun settings() = c.navigate("settings")
+    fun performer(id: String) = go("performer/$id")
+    fun studio(id: String) = go("entity/studio/$id")
+    fun tag(id: String) = go("entity/tag/$id")
+    fun group(id: String) = go("entity/group/$id")
+    fun gallery(id: String) = go("gallery/$id")
+    fun list(kind: String) = go("list/$kind")
+    fun scenes(scope: Scope) = go("scenes?kind=${e(scope.kind)}&id=${e(scope.id)}&name=${e(scope.name)}")
+    fun shorts(scope: Scope) = go("shortsfor?kind=${e(scope.kind)}&id=${e(scope.id)}&name=${e(scope.name)}")
+    fun images(startIndex: Int) = go("viewer/$startIndex")
+    fun settings() = go("settings")
+    fun organize() = go("organize")
     /** Ratings hub: VS ranking, top rated and VS stats. */
-    fun ratings(kind: String = "performer") = c.navigate("ratings?kind=$kind")
+    fun ratings(kind: String = "performer") = go("ratings?kind=$kind")
     /** VS arena, optionally starting with one performer or scene. */
-    fun vs(kind: String = "performer", focus: String? = null) = c.navigate("vs?kind=$kind" + (focus?.let { "&focus=$it" } ?: ""))
-    fun search() = c.navigate("search")
-    fun tab(route: String) = c.navigate(route) {
+    fun vs(kind: String = "performer", focus: String? = null) = go("vs?kind=$kind" + (focus?.let { "&focus=$it" } ?: ""))
+    fun search() = go("search")
+    fun tab(route: String) = SharedKeys.disarm().also { c.navigate(route) {
         popUpTo(c.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
-    }
+    } }
     fun loggedIn() = c.navigate(Tab.Home.route) { popUpTo(0) { inclusive = true } }
     fun loggedOut() = c.navigate("login") { popUpTo(0) { inclusive = true } }
 }
@@ -189,6 +197,22 @@ private fun tabEnter(dir: Int) = slideInHorizontally(tween(Motion.MEDIUM, easing
 private fun tabExit(dir: Int) = slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasizedAccel)) { -dir * it / 8 } +
     fadeOut(tween(Motion.SHORT))
 
+// A card's picture flies into the page: the page itself only fades, so nothing slides under the
+// picture, and the page you left stays put behind it.
+private val heroEnter = fadeIn(tween(Motion.MEDIUM, delayMillis = 60, easing = LinearOutSlowInEasing))
+private val heroExit = fadeOut(tween(Motion.PAGE, easing = LinearOutSlowInEasing), targetAlpha = 0.999f)
+private val heroPopEnter = fadeIn(tween(Motion.PAGE), initialAlpha = 0.999f)
+private val heroPopExit = fadeOut(tween(Motion.SHORT + 40, easing = LinearEasing))
+
+// A menu tile grows into the page: the menu sinks back into the dark (shrinks, dims) while the tile
+// takes over the screen. Going back runs it in reverse and the gesture scrubs it.
+private val menuEnter = fadeIn(tween(Motion.PAGE), initialAlpha = 0.999f)
+private val menuExit = scaleOut(tween(Motion.PAGE, easing = Motion.emphasized), targetScale = 0.9f) +
+    fadeOut(tween(Motion.PAGE, easing = Motion.emphasized), targetAlpha = 0.12f)
+private val menuPopEnter = scaleIn(tween(Motion.PAGE, easing = Motion.emphasized), initialScale = 0.9f) +
+    fadeIn(tween(Motion.PAGE, easing = Motion.emphasized), initialAlpha = 0.12f)
+private val menuPopExit = fadeOut(tween(Motion.PAGE), targetAlpha = 0.999f)
+
 private fun tabIndex(route: String?) = Tab.entries.indexOfFirst { it.route == route }
 
 
@@ -228,21 +252,50 @@ fun AppRoot(activity: MainActivity) {
                     navController = controller,
                     startDestination = if (cfg.isSet) Tab.Home.route else "login",
                     modifier = Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad),
+                    // Pushing: the new page (targetState) decides; going back: the page leaving (initialState) does.
                     enterTransition = {
                         val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
-                        when { reduce -> fadeIn(); from >= 0 && to >= 0 -> tabEnter(if (to > from) 1 else -1); else -> forwardEnter }
+                        when {
+                            reduce -> fadeIn(); from >= 0 && to >= 0 -> tabEnter(if (to > from) 1 else -1)
+                            else -> when (SharedKeys.heroOf(targetState.id)) { Hero.Media -> heroEnter; Hero.Menu -> menuEnter; null -> forwardEnter }
+                        }
                     },
                     exitTransition = {
                         val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
-                        when { reduce -> fadeOut(); from >= 0 && to >= 0 -> tabExit(if (to > from) 1 else -1); else -> forwardExit }
+                        when {
+                            reduce -> fadeOut(); from >= 0 && to >= 0 -> tabExit(if (to > from) 1 else -1)
+                            else -> when (SharedKeys.heroOf(targetState.id)) { Hero.Media -> heroExit; Hero.Menu -> menuExit; null -> forwardExit }
+                        }
                     },
                     popEnterTransition = {
                         val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
-                        when { reduce -> fadeIn(); from >= 0 && to >= 0 -> tabEnter(if (to > from) 1 else -1); else -> backEnter }
+                        when {
+                            reduce -> fadeIn(); from >= 0 && to >= 0 -> tabEnter(if (to > from) 1 else -1)
+                            else -> when (SharedKeys.heroOf(initialState.id)) { Hero.Media -> heroPopEnter; Hero.Menu -> menuPopEnter; null -> backEnter }
+                        }
                     },
                     popExitTransition = {
                         val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
-                        when { reduce -> fadeOut(); from >= 0 && to >= 0 -> tabExit(if (to > from) 1 else -1); else -> backExit }
+                        when {
+                            reduce -> fadeOut(); from >= 0 && to >= 0 -> tabExit(if (to > from) 1 else -1)
+                            else -> when (SharedKeys.heroOf(initialState.id)) { Hero.Media -> heroPopExit; Hero.Menu -> menuPopExit; null -> backExit }
+                        }
+                    },
+                    // The back gesture scrubs exactly the same animation as a tap on back (the default
+                    // here shrinks the page, which fought the flying picture).
+                    predictivePopEnterTransition = { _ ->
+                        val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
+                        when {
+                            reduce -> fadeIn(); from >= 0 && to >= 0 -> tabEnter(if (to > from) 1 else -1)
+                            else -> when (SharedKeys.heroOf(initialState.id)) { Hero.Media -> heroPopEnter; Hero.Menu -> menuPopEnter; null -> backEnter }
+                        }
+                    },
+                    predictivePopExitTransition = { _ ->
+                        val from = tabIndex(initialState.destination.route); val to = tabIndex(targetState.destination.route)
+                        when {
+                            reduce -> fadeOut(); from >= 0 && to >= 0 -> tabExit(if (to > from) 1 else -1)
+                            else -> when (SharedKeys.heroOf(initialState.id)) { Hero.Media -> heroPopExit; Hero.Menu -> menuPopExit; null -> backExit }
+                        }
                     },
                 ) {
                     screen("login") { LoginScreen(onDone = { nav.loggedIn() }) }
@@ -257,7 +310,7 @@ fun AppRoot(activity: MainActivity) {
                     screen("performer/{id}") { PerformerScreen(nav, it.arguments?.getString("id")!!) }
                     screen("entity/{kind}/{id}") { EntityScreen(nav, it.arguments?.getString("kind")!!, it.arguments?.getString("id")!!) }
                     screen("gallery/{id}") { GalleryScreen(nav, it.arguments?.getString("id")!!) }
-                    screen("list/{kind}") { EntityListScreen(nav, it.arguments?.getString("kind")!!) }
+                    screen("list/{kind}") { val k = it.arguments?.getString("kind")!!; MenuPage("list/$k") { EntityListScreen(nav, k) } }
                     screen("scenes?kind={kind}&id={id}&name={name}", scopeArgs()) {
                         val a = it.arguments!!
                         ScenesScreen(nav, Scope(a.getString("kind")!!, a.getString("id")!!, a.getString("name")!!), isTab = false)
@@ -267,10 +320,11 @@ fun AppRoot(activity: MainActivity) {
                         ShortsScreen(nav, Scope(a.getString("kind")!!, a.getString("id")!!, a.getString("name")!!), isTab = false)
                     }
                     screen("viewer/{start}") { ImageViewerScreen(nav, it.arguments?.getString("start")?.toIntOrNull() ?: 0) }
-                    screen("settings") { SettingsScreen(nav) }
-                    screen("search") { SearchScreen(nav) }
+                    screen("settings") { MenuPage("settings") { SettingsScreen(nav) } }
+                    screen("search") { MenuPage("search") { SearchScreen(nav) } }
+                    screen("organize") { MenuPage("organize") { com.mennoxos.stash.ui.screens.OrganizeScreen(nav) } }
                     screen("ratings?kind={kind}", listOf(navArgument("kind") { type = NavType.StringType; defaultValue = "performer" })) {
-                        RatingsHubScreen(nav, RKind.of(it.arguments?.getString("kind")))
+                        MenuPage("ratings") { RatingsHubScreen(nav, RKind.of(it.arguments?.getString("kind"))) }
                     }
                     screen("vs?kind={kind}&focus={focus}", listOf(
                         navArgument("kind") { type = NavType.StringType; defaultValue = "performer" },
@@ -286,8 +340,10 @@ fun AppRoot(activity: MainActivity) {
 
 /**
  * A destination whose content can take part in shared element transitions. While a page moves
- * (pushing, going back, or mid back-gesture) it becomes a card: rounded corners and a soft shadow,
- * so the page underneath reads as a separate layer.
+ * (pushing, going back, or mid back-gesture) with a plain slide it becomes a card: rounded corners
+ * and a soft shadow, so the page underneath reads as a separate layer. Pages that morph out of a
+ * card or menu tile skip that: the flying element is the motion, and a shadowed, clipped page
+ * under it is what caused the ghosting.
  */
 @OptIn(ExperimentalAnimationApi::class)
 private fun NavGraphBuilder.screen(
@@ -296,10 +352,12 @@ private fun NavGraphBuilder.screen(
     content: @Composable (NavBackStackEntry) -> Unit,
 ) = composable(route, arguments) { e ->
     val reduce = Matte.look.reduceMotion
+    val hero = SharedKeys.heroOf(e.id)
+    val card = hero == null && !reduce
     val corner by transition.animateDp(
         transitionSpec = { tween(Motion.PAGE, easing = Motion.emphasized) },
         label = "pageCorner",
-    ) { if (it == EnterExitState.Visible || reduce) 0.dp else 32.dp }
+    ) { if (it == EnterExitState.Visible || !card) 0.dp else 32.dp }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {
@@ -309,7 +367,9 @@ private fun NavGraphBuilder.screen(
                     shadowElevation = 24.dp.toPx() * (corner / 32.dp)
                 }
             }
-            .background(Matte.colors.bg),
+            // A page that grows out of a menu tile paints its own background inside the tile, so the
+            // menu stays visible around it while it grows.
+            .then(if (hero == Hero.Menu) Modifier else Modifier.background(Matte.colors.bg)),
     ) {
         CompositionLocalProvider(LocalNavScope provides this@composable) { content(e) }
     }

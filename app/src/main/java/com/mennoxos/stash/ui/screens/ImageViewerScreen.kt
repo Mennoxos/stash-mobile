@@ -53,6 +53,9 @@ import com.mennoxos.stash.StashApp
 import com.mennoxos.stash.data.Image
 import com.mennoxos.stash.ui.components.RatingStars
 import com.mennoxos.stash.ui.components.StashImage
+import com.mennoxos.stash.ui.components.SharedKeys
+import com.mennoxos.stash.ui.components.sharedMedia
+import androidx.compose.foundation.layout.aspectRatio
 import com.mennoxos.stash.ui.components.mediaBlur
 import com.mennoxos.stash.ui.nav.Nav
 import kotlinx.coroutines.launch
@@ -69,7 +72,8 @@ fun ImageViewerScreen(nav: Nav, start: Int) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { images[it].id }) { i ->
             val img = images[i]
             if (img.isVideo) ClipPlayer(StashApp.container.client.resolve(img.paths.image), active = pager.currentPage == i)
-            else ZoomableImage(img) { chrome = !chrome }
+            // Only the page on screen takes part in the flight back to the grid, not its neighbours.
+            else ZoomableImage(img, if (i == pager.currentPage) SharedKeys.key("image", img.id, "grid") else null) { chrome = !chrome }
         }
         if (chrome) {
             val img = images[pager.currentPage]
@@ -96,7 +100,7 @@ fun ImageViewerScreen(nav: Nav, start: Int) {
 
 @kotlin.OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ZoomableImage(img: Image, onTap: () -> Unit) {
+private fun ZoomableImage(img: Image, sharedKey: String?, onTap: () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val state = rememberTransformableState { zoom, pan, _ ->
@@ -110,8 +114,12 @@ private fun ZoomableImage(img: Image, onTap: () -> Unit) {
             }
             .transformable(state, canPan = { scale > 1f }),
     ) {
-        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }) {
-            StashImage(img.paths.image, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }, contentAlignment = Alignment.Center) {
+            // The box hugs the picture (its own aspect ratio), so the square grid crop opens up into the
+            // whole picture as it flies, instead of a letterboxed square.
+            Box(Modifier.aspectRatio(img.aspect.coerceIn(0.2f, 5f)).sharedMedia(sharedKey, corner = 0.dp, flightCorner = 10.dp)) {
+                StashImage(img.paths.image, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, placeholderUrl = img.paths.thumbnail)
+            }
         }
     }
 }
