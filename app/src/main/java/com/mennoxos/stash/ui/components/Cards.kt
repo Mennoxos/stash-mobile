@@ -75,7 +75,7 @@ private fun resLabel(w: Int?, h: Int?): String {
 fun SceneThumb(scene: Scene, modifier: Modifier = Modifier, playCount: Int? = null, sharedKey: String? = null, corner: Dp = Matte.look.radius) {
     val c = Matte.colors
     val f = scene.file
-    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedMedia(sharedKey).clip(RoundedCornerShape(corner)).background(c.surface2)) {
+    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedMedia(sharedKey, corner = corner, flightCorner = 0.dp).clip(RoundedCornerShape(corner)).background(c.surface2)) {
         StashImage(scene.paths.screenshot, Modifier.fillMaxSize(), placeholderIcon = Icons.Outlined.Videocam)
         Box(Modifier.fillMaxSize().background(bottomShade))
         Box(Modifier.fillMaxSize().background(topShade))
@@ -121,7 +121,7 @@ fun SceneCard(
 ) {
     val look = Matte.look
     val c = look.colors
-    Column(modifier.pressable({ SharedKeys.open("scene", scene.id, origin); onClick() }, onLongClick, pressedScale = 0.97f)) {
+    Column(modifier.pressable({ SharedKeys.open("scene", scene.id, origin, scene); onClick() }, onLongClick, pressedScale = 0.97f)) {
         SceneThumb(scene, playCount = playCount, sharedKey = SharedKeys.key("scene", scene.id, origin))
         Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = 4.dp)) {
             Text(scene.displayTitle, color = c.textStrong, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -147,7 +147,7 @@ fun SceneCard(
 @Composable
 fun SceneRowCard(scene: Scene, onClick: () -> Unit, width: Dp = 250.dp, origin: String = "row", onLongClick: (() -> Unit)? = null) {
     val c = Matte.colors
-    Column(Modifier.width(width).pressable({ SharedKeys.open("scene", scene.id, origin); onClick() }, onLongClick, pressedScale = 0.96f)) {
+    Column(Modifier.width(width).pressable({ SharedKeys.open("scene", scene.id, origin, scene); onClick() }, onLongClick, pressedScale = 0.96f)) {
         SceneThumb(scene, sharedKey = SharedKeys.key("scene", scene.id, origin))
         Spacer(Modifier.height(8.dp))
         Text(scene.displayTitle, color = c.textStrong, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
@@ -160,7 +160,7 @@ fun SceneRowCard(scene: Scene, onClick: () -> Unit, width: Dp = 250.dp, origin: 
 fun ContinueCard(scene: Scene, onClick: () -> Unit, width: Dp = 280.dp, origin: String = "continue", onLongClick: (() -> Unit)? = null) {
     val c = Matte.colors
     val left = (scene.duration - (scene.resume_time ?: 0.0)).coerceAtLeast(0.0)
-    Column(Modifier.width(width).pressable({ SharedKeys.open("scene", scene.id, origin); onClick() }, onLongClick, pressedScale = 0.96f)) {
+    Column(Modifier.width(width).pressable({ SharedKeys.open("scene", scene.id, origin, scene); onClick() }, onLongClick, pressedScale = 0.96f)) {
         Box {
             SceneThumb(scene, sharedKey = SharedKeys.key("scene", scene.id, origin))
             Box(
@@ -180,9 +180,9 @@ fun PerformerCard(p: Performer, onClick: () -> Unit, modifier: Modifier = Modifi
     val c = Matte.colors
     val shape = RoundedCornerShape(Matte.look.radius)
     Box(
-        modifier.pressable({ SharedKeys.open("performer", p.id, origin); onClick() }, pressedScale = 0.96f)
+        modifier.pressable({ SharedKeys.open("performer", p.id, origin, p); onClick() }, pressedScale = 0.96f)
             .fillMaxWidth().aspectRatio(2f / 3f)
-            .sharedMedia(SharedKeys.key("performer", p.id, origin))
+            .sharedMedia(SharedKeys.key("performer", p.id, origin), corner = Matte.look.radius, flightCorner = 0.dp)
             .clip(shape).background(c.surface2),
     ) {
         StashImage(p.image_path, Modifier.fillMaxSize(), placeholderIcon = Icons.Outlined.Person)
@@ -307,7 +307,11 @@ fun GalleryTile(g: Gallery, onClick: () -> Unit, modifier: Modifier = Modifier) 
 @Composable
 fun ImageTile(img: Image, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Matte.colors
-    Box(modifier.pressable(onClick, pressedScale = 0.95f).aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(c.surface2)) {
+    Box(
+        modifier.pressable({ SharedKeys.open("image", img.id, "grid", img); onClick() }, pressedScale = 0.95f).aspectRatio(1f)
+            .sharedMedia(SharedKeys.key("image", img.id, "grid"), corner = 10.dp, flightCorner = 0.dp)
+            .clip(RoundedCornerShape(10.dp)).background(c.surface2),
+    ) {
         StashImage(img.paths.thumbnail, Modifier.fillMaxSize())
         if (img.isVideo) {
             Box(Modifier.align(Alignment.Center).size(36.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
@@ -340,7 +344,7 @@ fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(o
 fun SceneListRow(scene: Scene, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, origin: String = "list") {
     val c = Matte.colors
     Row(
-        Modifier.fillMaxWidth().pressable({ SharedKeys.open("scene", scene.id, origin); onClick() }, onLongClick, pressedScale = 0.98f),
+        Modifier.fillMaxWidth().pressable({ SharedKeys.open("scene", scene.id, origin, scene); onClick() }, onLongClick, pressedScale = 0.98f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SceneThumb(scene, Modifier.width(160.dp), sharedKey = SharedKeys.key("scene", scene.id, origin), corner = 12.dp)

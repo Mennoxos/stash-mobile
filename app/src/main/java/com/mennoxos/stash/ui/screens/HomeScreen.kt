@@ -278,7 +278,7 @@ private fun Hero(scenes: List<Scene>, nav: Nav, scrollOffset: Int, onInfo: (Scen
                         translationX = pageOffsetSigned(pager, page) * size.width * 0.35f
                         val z = 1.08f
                         scaleX = z; scaleY = z
-                    }.sharedMedia(SharedKeys.key("scene", sc.id, "hero")),
+                    }.sharedMedia(SharedKeys.key("scene", sc.id, "hero"), flightCorner = 0.dp),
                 )
             }
         }
@@ -309,7 +309,7 @@ private fun Hero(scenes: List<Scene>, nav: Nav, scrollOffset: Int, onInfo: (Scen
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    onClick = { SharedKeys.open("scene", current.id, "hero"); nav.scene(current.id) },
+                    onClick = { SharedKeys.open("scene", current.id, "hero", current); nav.scene(current.id) },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
                 ) {
