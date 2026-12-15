@@ -90,6 +90,21 @@ class OrganizeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Picks up changes made outside the app (say, scenes set back to unorganized in Stash's web UI)
+     * without losing the card in hand: the queue is read again from the first page, files already
+     * shown are skipped, and anything new joins the back of the deck. An empty deck simply reloads.
+     */
+    fun refresh() {
+        if (loadJob?.isActive == true) return
+        if (deck.value.isEmpty()) { reload(); return }
+        nextPage = 1; ended.value = false; error.value = null
+        loadJob = viewModelScope.launch {
+            launch { refreshCount() }
+            fill()
+        }
+    }
+
     private suspend fun refreshCount() {
         remaining.value = runCatching {
             if (kind.value == OrgKind.Scenes) repo.sceneCount(queue.value) else repo.imageCount(queue.value)

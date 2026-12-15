@@ -47,9 +47,12 @@ import com.mennoxos.stash.ui.theme.Matte
 fun OrganizeBanner(onOpen: () -> Unit) {
     val c = Matte.colors
     var counts by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    LaunchedEffect(Unit) {
+    // Counted again on every resume, so changes made in Stash's web UI show up without a restart.
+    var tick by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { tick++ }
+    LaunchedEffect(tick) {
         val e = StashApp.container.edit
-        counts = runCatching { e.sceneCount(OrgQueue.Unorganized) to e.imageCount(OrgQueue.Unorganized) }.getOrNull()
+        runCatching { e.sceneCount(OrgQueue.Unorganized) to e.imageCount(OrgQueue.Unorganized) }.getOrNull()?.let { counts = it }
     }
     Row(
         Modifier.fillMaxWidth().height(76.dp).pressable(onOpen, pressedScale = 0.97f)
