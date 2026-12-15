@@ -115,7 +115,13 @@ class ScreensTest {
         waitText("Signal Test")
         shot("03-scenes")
 
-        rule.onAllNodesWithText("Signal Test").onFirst().click()
+        // Mid-way through opening a scene: the card's picture is flying up into the player.
+        rule.mainClock.autoAdvance = false
+        rule.onAllNodesWithText("Signal Test").onFirst().performClick()
+        rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeBy(150)
+        rule.onRoot().captureRoboImage("build/screens/04a-scene-open-mid.png")
+        rule.mainClock.autoAdvance = true
+        settle(800)
         waitText("Markers")
         waitText("Best part")
         rule.onRoot().captureRoboImage("build/screens/04d-heat-bar.png")
@@ -130,7 +136,10 @@ class ScreensTest {
         val back = rule.activity.onBackPressedDispatcher
         rule.runOnUiThread {
             back.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 1200f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT))
-            back.dispatchOnBackProgressed(androidx.activity.BackEventCompat(300f, 1200f, 0.45f, androidx.activity.BackEventCompat.EDGE_LEFT))
+        }
+        for (i in 1..9) {
+            rule.runOnUiThread { back.dispatchOnBackProgressed(androidx.activity.BackEventCompat(i * 35f, 1200f, i * 0.05f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
+            settle(60)
         }
         settle(300)
         rule.onRoot().captureRoboImage("build/screens/04b-back-gesture.png")
@@ -183,14 +192,39 @@ class ScreensTest {
         shot("07-library")
         organize()
         tab("Library")
-        rule.onNodeWithText("Performers").click()
+        // Mid-way through opening a menu tile: the tile grows into the page, the menu sinks back.
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Performers").performClick()
+        rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeBy(160)
+        rule.onRoot().captureRoboImage("build/screens/07c-menu-open-mid.png")
+        rule.mainClock.autoAdvance = true
+        settle(800)
         waitText("Ava Lane")
         shot("08-performers")
+        rule.runOnUiThread {
+            back.dispatchOnBackStarted(androidx.activity.BackEventCompat(0f, 1200f, 0f, androidx.activity.BackEventCompat.EDGE_LEFT))
+        }
+        for (i in 1..9) {
+            rule.runOnUiThread { back.dispatchOnBackProgressed(androidx.activity.BackEventCompat(i * 35f, 1200f, i * 0.05f, androidx.activity.BackEventCompat.EDGE_LEFT)) }
+            settle(60)
+        }
+        settle(300)
+        rule.onRoot().captureRoboImage("build/screens/08b-menu-back-gesture.png")
+        rule.runOnUiThread { back.dispatchOnBackCancelled() }
+        settle(800)
         rule.onAllNodesWithText("Ava Lane").onFirst().click()
         waitText("Shorts")
         shot("09-performer")
         rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
-        rule.activity.onBackPressedDispatcher.onBackPressed(); settle(400)
+        rule.activity.onBackPressedDispatcher.onBackPressed()
+        // Coming back to Library: the overview is there on the first frame (cached), not loaded late.
+        rule.mainClock.autoAdvance = false
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue(rule.onAllNodesWithText("Your library").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Counting", substring = true).fetchSemanticsNodes().isEmpty())
+        rule.mainClock.autoAdvance = true
+        settle(600)
+        shot("07b-library-return")
 
         tab("Home")
         rule.onNodeWithContentDescription("Settings").click()

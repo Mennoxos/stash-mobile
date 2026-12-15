@@ -126,13 +126,18 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Bare video surface (no Media3 controller); controls are drawn in Compose. */
+/**
+ * Bare video surface (no Media3 controller); controls are drawn in Compose. [texture] draws into a
+ * TextureView, which takes part in Compose animations (shared element flights, fades, rounded
+ * clips); the default SurfaceView is cheaper but punches a hole that can't move with the UI.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoSurface(player: StashPlayer, modifier: Modifier = Modifier, zoom: Boolean = false, keepScreenOn: Boolean = true) {
+fun VideoSurface(player: StashPlayer, modifier: Modifier = Modifier, zoom: Boolean = false, keepScreenOn: Boolean = true, texture: Boolean = false) {
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            val view = if (texture) android.view.LayoutInflater.from(ctx).inflate(com.mennoxos.stash.R.layout.player_texture, null) as PlayerView else PlayerView(ctx)
+            view.apply {
                 useController = false
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 setKeepContentOnPlayerReset(true)
@@ -228,7 +233,7 @@ fun StashVideoPlayer(
 
     BoxWithConstraints(modifier.background(Color.Black)) {
         val width = constraints.maxWidth
-        VideoSurface(player, Modifier.fillMaxSize(), zoom = zoom, keepScreenOn = state.isPlaying)
+        VideoSurface(player, Modifier.fillMaxSize(), zoom = zoom, keepScreenOn = state.isPlaying, texture = true)
 
         // ---- gestures ----
         val gesturesOn = settings.gestures && !locked && !minimal

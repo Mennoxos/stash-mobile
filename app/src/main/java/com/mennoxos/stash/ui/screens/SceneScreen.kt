@@ -272,8 +272,15 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
     val s = scene
     if (s == null) {
         Column(Modifier.fillMaxSize().background(Matte.colors.bg)) {
-            Box(Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding().aspectRatio(16f / 9f).sharedMedia(sharedKey)) {
-                if (error == null) LoadingBox()
+            // While loading, show the card's picture so the open animation flies a picture, not a spinner.
+            val peek = remember(id) { SharedKeys.peek<Scene>("scene", id) }
+            Box(Modifier.background(Color.Black).statusBarsPadding()) {
+                Box(Modifier.fillMaxWidth().aspectRatio(peek?.file?.let { if (it.width > 0 && it.height > 0) it.width.toFloat() / it.height else null }?.coerceAtLeast(0.5f) ?: (16f / 9f)).sharedMedia(sharedKey)) {
+                    if (peek != null) StashImage(peek.paths.screenshot, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    if (error == null) Box(Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(Color(0x66000000)), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
+                    }
+                }
             }
             if (error != null) ErrorBox(error!!, onRetry = null)
         }

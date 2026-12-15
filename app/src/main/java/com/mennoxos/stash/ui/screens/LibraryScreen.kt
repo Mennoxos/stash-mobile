@@ -54,28 +54,42 @@ import com.mennoxos.stash.data.LibraryStats
 import com.mennoxos.stash.ui.components.Fmt
 import com.mennoxos.stash.ui.components.MatteScaffold
 import com.mennoxos.stash.ui.components.appear
+import com.mennoxos.stash.ui.components.SharedKeys
+import com.mennoxos.stash.ui.components.menuMorph
+import com.mennoxos.stash.ui.theme.Motion
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import com.mennoxos.stash.ui.components.pressable
 import com.mennoxos.stash.ui.nav.Nav
 import com.mennoxos.stash.ui.nav.ScrollToTopOnReselect
 import com.mennoxos.stash.ui.theme.Matte
 
-private data class Entry(val label: String, val icon: ImageVector, val tint: Color, val count: (LibraryStats) -> Int?, val go: () -> Unit)
+private data class Entry(val key: String, val label: String, val icon: ImageVector, val tint: Color, val count: (LibraryStats) -> Int?, val go: () -> Unit)
+
+/**
+ * Last library stats, kept for the whole session. The stats query can take a second on big
+ * libraries; coming back to Library shows these at once and refreshes quietly underneath.
+ */
+private object StatsCache {
+    var last: LibraryStats? = null
+}
 
 @Composable
 fun LibraryScreen(nav: Nav) {
     val c = Matte.colors
-    var stats by remember { mutableStateOf<LibraryStats?>(null) }
-    LaunchedEffect(Unit) { runCatching { StashApp.container.repo.stats() }.onSuccess { stats = it } }
+    var stats by remember { mutableStateOf(StatsCache.last) }
+    LaunchedEffect(Unit) { runCatching { StashApp.container.repo.stats() }.onSuccess { stats = it; StatsCache.last = it } }
     val grid = rememberLazyGridState()
     ScrollToTopOnReselect("library") { grid.animateScrollToItem(0) }
     val browse = listOf(
-        Entry("Performers", Icons.Rounded.Person, Color(0xFFFF6B8B), { it.performer_count }) { nav.list("performers") },
-        Entry("Studios", Icons.Rounded.Videocam, Color(0xFF4FA8FF), { it.studio_count }) { nav.list("studios") },
-        Entry("Tags", Icons.Rounded.LocalOffer, Color(0xFF3DD6A0), { it.tag_count }) { nav.list("tags") },
-        Entry("Groups", Icons.Rounded.Movie, Color(0xFFF5B83D), { it.group_count }) { nav.list("groups") },
-        Entry("Galleries", Icons.Rounded.Collections, Color(0xFF8C7BFF), { it.gallery_count }) { nav.list("galleries") },
-        Entry("Images", Icons.Rounded.Image, Color(0xFFFF8C5A), { it.image_count }) { nav.list("images") },
-        Entry("Markers", Icons.Rounded.Bookmarks, Color(0xFF5AD1E6), { null }) { nav.list("markers") },
+        Entry("list/performers", "Performers", Icons.Rounded.Person, Color(0xFFFF6B8B), { it.performer_count }) { nav.list("performers") },
+        Entry("list/studios", "Studios", Icons.Rounded.Videocam, Color(0xFF4FA8FF), { it.studio_count }) { nav.list("studios") },
+        Entry("list/tags", "Tags", Icons.Rounded.LocalOffer, Color(0xFF3DD6A0), { it.tag_count }) { nav.list("tags") },
+        Entry("list/groups", "Groups", Icons.Rounded.Movie, Color(0xFFF5B83D), { it.group_count }) { nav.list("groups") },
+        Entry("list/galleries", "Galleries", Icons.Rounded.Collections, Color(0xFF8C7BFF), { it.gallery_count }) { nav.list("galleries") },
+        Entry("list/images", "Images", Icons.Rounded.Image, Color(0xFFFF8C5A), { it.image_count }) { nav.list("images") },
+        Entry("list/markers", "Markers", Icons.Rounded.Bookmarks, Color(0xFF5AD1E6), { null }) { nav.list("markers") },
     )
     MatteScaffold("Library", large = true) { pad ->
         LazyVerticalGrid(
@@ -83,15 +97,14 @@ fun LibraryScreen(nav: Nav) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            stats?.let { st ->
-                item(span = { GridItemSpan(maxLineSpan) }) { Overview(st) }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) { OrganizeBanner { nav.organize() } }
+            // Always there, at its full size: placeholders until the numbers arrive, so nothing below moves.
+            item(span = { GridItemSpan(maxLineSpan) }, key = "overview") { Overview(stats) }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "organize") { OrganizeBanner { SharedKeys.armMenu(); nav.organize() } }
             items(browse.size) { i -> Box(Modifier.appear(i)) { CategoryCard(browse[i], stats) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(20.dp)).background(c.surface)) {
-                    ListRow(Icons.Rounded.Search, "Search everything") { nav.search() }
-                    ListRow(Icons.Rounded.Settings, "Settings") { nav.settings() }
+                    ListRow(Icons.Rounded.Search, "Search everything", "search") { SharedKeys.armMenu(); nav.search() }
+                    ListRow(Icons.Rounded.Settings, "Settings", "settings") { SharedKeys.armMenu(); nav.settings() }
                 }
             }
         }
@@ -99,8 +112,10 @@ fun LibraryScreen(nav: Nav) {
 }
 
 @Composable
-private fun Overview(st: LibraryStats) {
+private fun Overview(st: LibraryStats?) {
     val c = Matte.colors
+    val dash = "–"
+    val shown by animateFloatAsState(if (st == null) 0.45f else 1f, tween(Motion.MEDIUM), label = "statsIn")
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(c.accent.copy(alpha = 0.35f), c.surface, c.surface)))
@@ -108,12 +123,12 @@ private fun Overview(st: LibraryStats) {
     ) {
         Text("Your library", color = c.textStrong, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(2.dp))
-        Text("${Fmt.count(st.scene_count)} scenes · ${Fmt.size(st.scenes_size)}", color = c.muted, style = MaterialTheme.typography.bodySmall)
+        Text(st?.let { "${Fmt.count(it.scene_count)} scenes · ${Fmt.size(it.scenes_size)}" } ?: "Counting…", color = c.muted, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Big(Fmt.longDuration(st.scenes_duration), "runtime", Modifier.weight(1f))
-            Big(Fmt.count(st.total_play_count), "plays", Modifier.weight(1f))
-            Big(Fmt.longDuration(st.total_play_duration), "watched", Modifier.weight(1f))
+        Row(Modifier.graphicsLayer { alpha = shown }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Big(st?.let { Fmt.longDuration(it.scenes_duration) } ?: dash, "runtime", Modifier.weight(1f))
+            Big(st?.let { Fmt.count(it.total_play_count) } ?: dash, "plays", Modifier.weight(1f))
+            Big(st?.let { Fmt.longDuration(it.total_play_duration) } ?: dash, "watched", Modifier.weight(1f))
         }
     }
 }
@@ -131,7 +146,8 @@ private fun Big(value: String, label: String, modifier: Modifier) {
 private fun CategoryCard(e: Entry, stats: LibraryStats?) {
     val c = Matte.colors
     Box(
-        Modifier.fillMaxWidth().aspectRatio(1.5f).pressable(e.go, pressedScale = 0.95f).clip(RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().aspectRatio(1.5f).pressable({ SharedKeys.armMenu(); e.go() }, pressedScale = 0.95f)
+            .menuMorph(e.key).clip(RoundedCornerShape(20.dp))
             .background(Brush.linearGradient(listOf(e.tint.copy(alpha = 0.28f), c.surface)))
             .padding(16.dp),
     ) {
@@ -140,16 +156,17 @@ private fun CategoryCard(e: Entry, stats: LibraryStats?) {
         }
         Column(Modifier.align(Alignment.BottomStart)) {
             Text(e.label, color = c.textStrong, style = MaterialTheme.typography.titleMedium)
+            // The count line is always laid out, so the label doesn't jump when numbers arrive.
             val n = stats?.let(e.count)
-            if (n != null) Text(Fmt.count(n), color = c.muted, style = MaterialTheme.typography.labelMedium)
+            Text(n?.let { Fmt.count(it) } ?: " ", color = c.muted, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
 
 @Composable
-private fun ListRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun ListRow(icon: ImageVector, label: String, key: String, onClick: () -> Unit) {
     val c = Matte.colors
-    Row(Modifier.fillMaxWidth().pressable(onClick, pressedScale = 0.98f).padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().pressable(onClick, pressedScale = 0.98f).menuMorph(key, corner = 20.dp).background(c.surface).padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = c.accent, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Text(label, color = c.text, modifier = Modifier.weight(1f))

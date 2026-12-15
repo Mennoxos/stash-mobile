@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.mennoxos.stash.StashApp
 import com.mennoxos.stash.data.OrgQueue
 import com.mennoxos.stash.ui.components.Fmt
+import com.mennoxos.stash.ui.components.menuMorph
 import com.mennoxos.stash.ui.components.pressable
 import com.mennoxos.stash.ui.theme.Matte
 
@@ -51,7 +52,8 @@ fun OrganizeBanner(onOpen: () -> Unit) {
         counts = runCatching { e.sceneCount(OrgQueue.Unorganized) to e.imageCount(OrgQueue.Unorganized) }.getOrNull()
     }
     Row(
-        Modifier.fillMaxWidth().height(76.dp).pressable(onOpen, pressedScale = 0.97f).clip(RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().height(76.dp).pressable(onOpen, pressedScale = 0.97f)
+            .menuMorph("organize", corner = 20.dp).clip(RoundedCornerShape(20.dp))
             .background(Brush.linearGradient(listOf(c.good.copy(alpha = 0.26f), c.surface, c.surface)))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
