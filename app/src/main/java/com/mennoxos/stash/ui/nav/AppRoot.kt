@@ -109,6 +109,9 @@ import com.mennoxos.stash.ui.screens.SearchScreen
 import com.mennoxos.stash.ui.screens.SettingsScreen
 import com.mennoxos.stash.ui.screens.ShortsScreen
 import com.mennoxos.stash.ui.theme.Matte
+import com.mennoxos.stash.ratings.RKind
+import com.mennoxos.stash.ratings.RatingsHubScreen
+import com.mennoxos.stash.ratings.VsScreen
 
 /** Navigation for every screen. Screens get a [Nav] instead of the controller, so routes live here. */
 class Nav(private val c: NavHostController) {
@@ -134,6 +137,10 @@ class Nav(private val c: NavHostController) {
     fun images(startIndex: Int) = go("viewer/$startIndex")
     fun settings() = go("settings")
     fun organize() = go("organize")
+    /** Ratings hub: VS ranking, top rated and VS stats. */
+    fun ratings(kind: String = "performer") = go("ratings?kind=$kind")
+    /** VS arena, optionally starting with one performer or scene. */
+    fun vs(kind: String = "performer", focus: String? = null) = go("vs?kind=$kind" + (focus?.let { "&focus=$it" } ?: ""))
     fun search() = go("search")
     fun tab(route: String) = SharedKeys.disarm().also { c.navigate(route) {
         popUpTo(c.graph.findStartDestination().id) { saveState = true }
@@ -316,6 +323,15 @@ fun AppRoot(activity: MainActivity) {
                     screen("settings") { MenuPage("settings") { SettingsScreen(nav) } }
                     screen("search") { MenuPage("search") { SearchScreen(nav) } }
                     screen("organize") { MenuPage("organize") { com.mennoxos.stash.ui.screens.OrganizeScreen(nav) } }
+                    screen("ratings?kind={kind}", listOf(navArgument("kind") { type = NavType.StringType; defaultValue = "performer" })) {
+                        MenuPage("ratings") { RatingsHubScreen(nav, RKind.of(it.arguments?.getString("kind"))) }
+                    }
+                    screen("vs?kind={kind}&focus={focus}", listOf(
+                        navArgument("kind") { type = NavType.StringType; defaultValue = "performer" },
+                        navArgument("focus") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    )) {
+                        VsScreen(nav, RKind.of(it.arguments?.getString("kind")), it.arguments?.getString("focus"))
+                    }
                 }
             }
         }

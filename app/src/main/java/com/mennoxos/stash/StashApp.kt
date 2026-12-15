@@ -32,6 +32,7 @@ class AppContainer(app: Application) {
     val downloads = Downloads(app, client, redgifs)
     val heat = com.mennoxos.stash.data.HeatRepository(app, repo)
     val reporter = PlaybackReporter(repo, scope)
+    val ratings = com.mennoxos.stash.ratings.RatingsRepository(client, scope)
 
     /** The saved server; the client is configured before a value is published, so screens never race it. */
     val server: StateFlow<ServerConfig?> = prefs.server

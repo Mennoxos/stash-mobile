@@ -1,0 +1,14 @@
+[
+  {"name":"weighted basic","config":{"categories":[{"id":"a","name":"A","weight":1},{"id":"b","name":"B","weight":3}]},"ratings":{"a":80,"b":40},"score":50,"rated":2},
+  {"name":"unrated ignored","config":{"categories":[{"id":"a","name":"A"},{"id":"b","name":"B"}]},"ratings":{"a":70},"score":70,"rated":1},
+  {"name":"unrated counts as zero","config":{"ignoreUnrated":false,"categories":[{"id":"a","name":"A"},{"id":"b","name":"B"}]},"ratings":{"a":70},"score":35,"rated":1},
+  {"name":"min rated not met","config":{"minRated":2,"categories":[{"id":"a","name":"A"},{"id":"b","name":"B"}]},"ratings":{"a":70},"score":null,"rated":1},
+  {"name":"disabled excluded","config":{"categories":[{"id":"a","name":"A"},{"id":"b","name":"B","enabled":false}]},"ratings":{"a":60,"b":100},"score":60,"rated":1},
+  {"name":"zero weights fall back to mean","config":{"categories":[{"id":"a","name":"A","weight":0},{"id":"b","name":"B","weight":0}]},"ratings":{"a":20,"b":60},"score":40,"rated":2},
+  {"name":"min","config":{"aggregate":"min","categories":[{"id":"a","name":"A"},{"id":"b","name":"B"}]},"ratings":{"a":20,"b":60},"score":20,"rated":2},
+  {"name":"max","config":{"aggregate":"max","categories":[{"id":"a","name":"A"},{"id":"b","name":"B"}]},"ratings":{"a":20,"b":60},"score":60,"rated":2},
+  {"name":"median even","config":{"aggregate":"median","categories":[{"id":"a","name":"A"},{"id":"b","name":"B"},{"id":"c","name":"C"},{"id":"d","name":"D"}]},"ratings":{"a":10,"b":20,"c":40,"d":90},"score":30,"rated":4},
+  {"name":"rounding one decimal","config":{"aggregate":"mean","categories":[{"id":"a","name":"A"},{"id":"b","name":"B"},{"id":"c","name":"C"}]},"ratings":{"a":10,"b":10,"c":11},"score":10.3,"rated":3},
+  {"name":"nothing rated","config":{"categories":[{"id":"a","name":"A"}]},"ratings":{},"score":null,"rated":0},
+  {"name":"out of range clamped","config":{"categories":[{"id":"a","name":"A"}]},"ratings":{"a":250},"score":100,"rated":1}
+]
