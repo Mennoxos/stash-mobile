@@ -146,11 +146,18 @@ class HomeViewModel : ViewModel() {
         }
     }
 
+    /** New random picks without reloading the whole page. */
+    fun reshuffle() {
+        viewModelScope.launch {
+            runCatching { c.repo.findScenes(ListQuery(sort = Sorts.randomKey()), 1, 15).items }.onSuccess { state.value = state.value.copy(random = it) }
+        }
+    }
+
     fun update(scene: Scene) {
         fun List<Scene>.fix() = map { if (it.id == scene.id) scene else it }
         val s = state.value
         state.value = s.copy(
-            featured = s.featured.fix(), continueWatching = s.continueWatching.fix(), recentlyAdded = s.recentlyAdded.fix(),
+            featured = s.featured.fix(), continueWatching = s.continueWatching.fix().filter { (it.resume_time ?: 0.0) > 0 }, recentlyAdded = s.recentlyAdded.fix(),
             recentlyPlayed = s.recentlyPlayed.fix(), random = s.random.fix(), topRated = s.topRated.fix(), unwatched = s.unwatched.fix(),
         )
     }
@@ -166,6 +173,9 @@ fun HomeScreen(nav: Nav) {
     val list = rememberLazyListState()
     var quick by remember { mutableStateOf<Scene?>(null) }
     ScrollToTopOnReselect("home") { list.animateScrollToItem(0) }
+    val settings by StashApp.container.settings.collectAsStateWithLifecycle()
+    val sections = remember(settings.homeSections) { com.mennoxos.stash.data.HomeSections.parse(settings.homeSections).filter { it.second }.map { it.first } }
+    val queued = rememberQueuedScenes()
 
     // The bar fades in once the hero scrolls away.
     val barAlpha by remember {
@@ -185,39 +195,59 @@ fun HomeScreen(nav: Nav) {
                         if (s.featured.isNotEmpty()) Hero(s.featured, nav, heroOffset, onInfo = { quick = it })
                         else Spacer(Modifier.statusBarsPadding().height(64.dp))
                     }
-                    if (s.continueWatching.isNotEmpty()) {
-                        item(key = "h_cont") { SectionHeader("Continue watching", onAction = { nav.scenes(Scope("progress", "1", "Continue watching")) }) }
-                        item(key = "r_cont") {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                itemsIndexed(s.continueWatching, key = { _, it -> it.id }) { i, sc ->
-                                    Box(Modifier.appear(i)) { ContinueCard(sc, { nav.scene(sc.id) }, origin = "cont", onLongClick = { quick = sc }) }
+                    // Rows in the order set in Settings → Home; hidden ones are skipped.
+                    sections.forEach { key ->
+                        when (key) {
+                            "queue" -> if (!queued.isNullOrEmpty()) {
+                                item(key = "h_queue") { SectionHeader("Up next", action = "${queued.size} queued", onAction = { nav.queue() }) }
+                                item(key = "r_queue") {
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        itemsIndexed(queued, key = { _, it -> it.id }) { i, sc ->
+                                            Box(Modifier.animateItem().appear(i)) { SceneRowCard(sc, { nav.scene(sc.id) }, origin = "queue", onLongClick = { quick = sc }) }
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                    sceneRow("Recently added", "added", s.recentlyAdded, nav, { quick = it }) { nav.tab("scenes_tab") }
-                    if (s.favorites.isNotEmpty()) {
-                        item(key = "h_fav") { SectionHeader("Favourite performers", onAction = { nav.list("performers") }) }
-                        item(key = "r_fav") {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                itemsIndexed(s.favorites, key = { _, it -> it.id }) { i, p ->
-                                    Box(Modifier.appear(i)) { PerformerAvatarTile(p.name, p.image_path, { nav.performer(p.id) }, size = 76.dp, sub = "${p.scene_count} scenes", highlight = true) }
+                            "cont" -> if (s.continueWatching.isNotEmpty()) {
+                                item(key = "h_cont") { SectionHeader("Continue watching", onAction = { nav.scenes(Scope("progress", "1", "Continue watching")) }) }
+                                item(key = "r_cont") {
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        itemsIndexed(s.continueWatching, key = { _, it -> it.id }) { i, sc ->
+                                            Box(Modifier.animateItem().appear(i)) { ContinueCard(sc, { nav.scene(sc.id) }, origin = "cont", onLongClick = { quick = sc }) }
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                    sceneRow("Not watched yet", "unwatched", s.unwatched, nav, { quick = it }, null)
-                    if (s.tags.isNotEmpty()) {
-                        item(key = "h_tags") { SectionHeader("Browse by tag", onAction = { nav.list("tags") }) }
-                        item(key = "r_tags") {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                itemsIndexed(s.tags, key = { _, it -> it.id }) { i, t -> Box(Modifier.appear(i)) { MatteChip("${t.name}  ${t.scene_count}", onClick = { nav.tag(t.id) }) } }
+                            "added" -> sceneRow("Recently added", "added", s.recentlyAdded, nav, { quick = it }) { nav.tab("scenes_tab") }
+                            "fav" -> if (s.favorites.isNotEmpty()) {
+                                item(key = "h_fav") { SectionHeader("Favourite performers", onAction = { nav.list("performers") }) }
+                                item(key = "r_fav") {
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        itemsIndexed(s.favorites, key = { _, it -> it.id }) { i, p ->
+                                            Box(Modifier.appear(i)) { PerformerAvatarTile(p.name, p.image_path, { nav.performer(p.id) }, size = 76.dp, sub = "${p.scene_count} scenes", highlight = true) }
+                                        }
+                                    }
+                                }
                             }
+                            "unwatched" -> sceneRow("Not watched yet", "unwatched", s.unwatched, nav, { quick = it }, onAll = null)
+                            "tags" -> if (s.tags.isNotEmpty()) {
+                                item(key = "h_tags") { SectionHeader("Browse by tag", onAction = { nav.list("tags") }) }
+                                item(key = "r_tags") {
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        itemsIndexed(s.tags, key = { _, it -> it.id }) { i, t -> Box(Modifier.appear(i)) { MatteChip("${t.name}  ${t.scene_count}", onClick = { nav.tag(t.id) }) } }
+                                    }
+                                }
+                            }
+                            "top" -> sceneRow("Top rated", "top", s.topRated, nav, { quick = it }, onAll = null)
+                            "played" -> sceneRow("Recently played", "played", s.recentlyPlayed, nav, { quick = it }, onAll = null)
+                            "random" -> sceneRow("Random picks", "random", s.random, nav, { quick = it }, action = "Shuffle") { vm.reshuffle() }
                         }
                     }
-                    sceneRow("Top rated", "top", s.topRated, nav, { quick = it }, null)
-                    sceneRow("Recently played", "played", s.recentlyPlayed, nav, { quick = it }, null)
-                    sceneRow("Random picks", "random", s.random, nav, { quick = it }, null)
+                    item(key = "customize") {
+                        androidx.compose.material3.TextButton(onClick = { nav.settings() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                            Text("Customize Home in Settings", color = c.muted)
+                        }
+                    }
                 }
             }
         }
@@ -346,9 +376,9 @@ private fun PageDots(pager: PagerState, count: Int) {
     }
 }
 
-private fun LazyListScope.sceneRow(title: String, key: String, scenes: List<Scene>, nav: Nav, onLong: (Scene) -> Unit, onAll: (() -> Unit)?) {
+private fun LazyListScope.sceneRow(title: String, key: String, scenes: List<Scene>, nav: Nav, onLong: (Scene) -> Unit, action: String? = null, onAll: (() -> Unit)?) {
     if (scenes.isEmpty()) return
-    item(key = "h_$key") { SectionHeader(title, onAction = onAll) }
+    item(key = "h_$key") { SectionHeader(title, action = action, onAction = onAll) }
     item(key = "r_$key") {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(scenes, key = { _, it -> it.id }) { i, sc ->

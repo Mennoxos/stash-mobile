@@ -25,6 +25,13 @@ A native Android client for [Stash](https://github.com/stashapp/stash), built fo
 - **Look and feel**: Midnight, OLED, Graphite, Ocean and Plum backgrounds, seven accents, spacing and grid options, privacy blur. Cards morph into the player when opened, pages slide, buttons spring, lists load with shimmer placeholders; reduce motion and haptics can be turned off.
 - Stash's own play count, O history and resume time are updated too.
 - Global search with recent searches, random scene, image viewer with zoom and swipe.
+- **Up next queue**: long-press any scene for Queue or Play next, or tap Queue on a scene page. The player plays your queue before its own "more with" pick, a strip on the scene page says what's next, and Library → Up next lets you reorder, shuffle, clear or play all. Each server keeps its own queue.
+- **Sleep timer** on the scene page: pause after 5 to 90 minutes, or stop when the scene ends.
+- **Insights** (Library → Insights): time watched, how much of the library you've seen, and your most watched performers, studios and tags as animated bars, plus your most played and most O scenes.
+- **Customizable Home**: Settings → Home picks which rows show and in what order. Random picks reshuffle from their header.
+- **Privacy**: lock the app with fingerprint, face or screen lock (asked again after a minute away), and hide it from the recent apps screen.
+- **Launcher shortcuts**: long-press the app icon for Shorts, Surprise me, Up next and Organize.
+- Quick sheet extras: clear a scene's progress (drops it from Continue watching), jump to its Shorts.
 
 ## Install
 

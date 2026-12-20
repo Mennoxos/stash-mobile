@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material3.Icon
@@ -121,6 +123,31 @@ fun SettingsScreen(nav: Nav) {
                         Slider(s.blurStrength.toFloat(), { v -> set { it.copy(blurStrength = v.toInt()) } }, valueRange = 4f..64f)
                     }
                 }
+            }
+
+            Group("Home") {
+                Text("Pick the rows on Home and their order.", color = c.muted, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(6.dp))
+                val rows = com.mennoxos.stash.data.HomeSections.parse(s.homeSections)
+                rows.forEachIndexed { i, (key, on) ->
+                    fun save(l: List<Pair<String, Boolean>>) = set { it.copy(homeSections = com.mennoxos.stash.data.HomeSections.format(l)) }
+                    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(on, { v -> save(rows.toMutableList().also { it[i] = key to v }) })
+                        Text(com.mennoxos.stash.data.HomeSections.label(key), color = if (on) c.text else c.muted, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.IconButton(onClick = { save(rows.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) }, enabled = i > 0) {
+                            Icon(Icons.Rounded.KeyboardArrowUp, "Move ${com.mennoxos.stash.data.HomeSections.label(key)} up", tint = if (i > 0) c.text else c.border)
+                        }
+                        androidx.compose.material3.IconButton(onClick = { save(rows.toMutableList().also { l -> l.add(i + 1, l.removeAt(i)) }) }, enabled = i < rows.lastIndex) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, "Move ${com.mennoxos.stash.data.HomeSections.label(key)} down", tint = if (i < rows.lastIndex) c.text else c.border)
+                        }
+                    }
+                }
+                TextButton(onClick = { set { it.copy(homeSections = "") } }) { Text("Reset to default") }
+            }
+
+            Group("Privacy") {
+                Toggle("Lock the app", s.appLock, "Asks for your fingerprint, face or screen lock when you open Stash or come back to it after a minute") { v -> set { it.copy(appLock = v) } }
+                Toggle("Hide in recent apps", s.hideInRecents, "Blanks Stash in the app switcher and blocks screenshots") { v -> set { it.copy(hideInRecents = v) } }
             }
 
             Group("Player") {
