@@ -63,7 +63,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun ImageViewerScreen(nav: Nav, start: Int) {
     val images = remember { mutableStateListOf<Image>().also { it.addAll(ViewerHolder.images) } }
-    if (images.isEmpty()) { nav.back(); return }
+    // Nothing to show (the app was restored without the list): leave once, not on every recomposition.
+    if (images.isEmpty()) { androidx.compose.runtime.LaunchedEffect(Unit) { nav.back() }; return }
     val pager = rememberPagerState(initialPage = start.coerceIn(0, images.size - 1)) { images.size }
     var chrome by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()

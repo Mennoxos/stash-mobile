@@ -182,6 +182,9 @@ class StashRepository(val client: StashClient) {
         )
     }
 
+    /** Drops a scene from Continue watching (its resume point goes back to the start). */
+    suspend fun clearResume(id: String) = saveActivity(id, 0.0, null)
+
     suspend fun addPlay(id: String) {
         client.query("mutation(\$id: ID!) { sceneAddPlay(id: \$id) { count } }", vars("id" to JsonPrimitive(id)))
     }

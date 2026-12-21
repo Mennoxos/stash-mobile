@@ -116,7 +116,14 @@ import com.mennoxos.stash.ratings.VsScreen
 /** Navigation for every screen. Screens get a [Nav] instead of the controller, so routes live here. */
 class Nav(private val c: NavHostController) {
     private fun e(s: String) = Uri.encode(s)
-    fun back() = c.popBackStack()
+    /**
+     * Goes back one page. Never pops the last page: a second tap on back while the first pop
+     * is still animating used to pop the tab underneath too and leave a blank screen.
+     */
+    fun back(): Boolean {
+        if (c.previousBackStackEntry == null) return false
+        return c.popBackStack()
+    }
     /** Pushes [route]; when a card or tile was just tapped, the new entry is marked to morph out of it. */
     private fun go(route: String) { c.navigate(route); SharedKeys.bind(c.currentBackStackEntry?.id) }
     fun scene(id: String, t: Double? = null) = go("scene/$id" + (t?.let { "?t=$it" } ?: ""))
@@ -137,13 +144,16 @@ class Nav(private val c: NavHostController) {
     fun images(startIndex: Int) = go("viewer/$startIndex")
     fun settings() = go("settings")
     fun organize() = go("organize")
+    fun queue() = go("queue")
+    fun insights() = go("insights")
     /** Ratings hub: VS ranking, top rated and VS stats. */
     fun ratings(kind: String = "performer") = go("ratings?kind=$kind")
     /** VS arena, optionally starting with one performer or scene. */
     fun vs(kind: String = "performer", focus: String? = null) = go("vs?kind=$kind" + (focus?.let { "&focus=$it" } ?: ""))
     fun search() = go("search")
     fun tab(route: String) = SharedKeys.disarm().also { c.navigate(route) {
-        popUpTo(c.graph.findStartDestination().id) { saveState = true }
+        // Home is always the root page once signed in (the graph's start can be the login page).
+        popUpTo(Tab.Home.route) { saveState = true }
         launchSingleTop = true
         restoreState = true
     } }
@@ -224,12 +234,29 @@ fun AppRoot(activity: MainActivity) {
     val cfg = server
     if (cfg == null) { LoadingBox(); return }
     val controller = rememberNavController()
+    // Fixed for the life of the screen: signing in navigates to Home itself. When this flipped with
+    // the saved server, the graph was rebuilt mid-navigation and the first sign-in could crash.
+    val startRoute = remember { if (cfg.isSet) Tab.Home.route else "login" }
     val nav = Nav(controller)
     val entry by controller.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tab = Tab.entries.firstOrNull { it.route == route }
     val c = Matte.colors
     val reduce = Matte.look.reduceMotion
+
+    // Launcher shortcuts: open the page they name once signed in.
+    androidx.compose.runtime.LaunchedEffect(activity.pendingRoute, cfg.isSet) {
+        val r = activity.pendingRoute ?: return@LaunchedEffect
+        if (!cfg.isSet) return@LaunchedEffect
+        activity.pendingRoute = null
+        when (r) {
+            "shorts" -> nav.tab(Tab.Shorts.route)
+            "queue" -> nav.queue()
+            "organize" -> nav.organize()
+            "search" -> nav.search()
+            "random" -> runCatching { container.repo.randomScene() }.getOrNull()?.let { nav.scene(it.id) }
+        }
+    }
 
     Scaffold(
         containerColor = c.bg,
@@ -250,7 +277,7 @@ fun AppRoot(activity: MainActivity) {
             CompositionLocalProvider(LocalSharedScope provides this) {
                 NavHost(
                     navController = controller,
-                    startDestination = if (cfg.isSet) Tab.Home.route else "login",
+                    startDestination = startRoute,
                     modifier = Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad),
                     // Pushing: the new page (targetState) decides; going back: the page leaving (initialState) does.
                     enterTransition = {
@@ -322,6 +349,8 @@ fun AppRoot(activity: MainActivity) {
                     screen("viewer/{start}") { ImageViewerScreen(nav, it.arguments?.getString("start")?.toIntOrNull() ?: 0) }
                     screen("settings") { MenuPage("settings") { SettingsScreen(nav) } }
                     screen("search") { MenuPage("search") { SearchScreen(nav) } }
+                    screen("queue") { MenuPage("queue") { com.mennoxos.stash.ui.screens.QueueScreen(nav) } }
+                    screen("insights") { MenuPage("insights") { com.mennoxos.stash.ui.screens.InsightsScreen(nav) } }
                     screen("organize") { MenuPage("organize") { com.mennoxos.stash.ui.screens.OrganizeScreen(nav) } }
                     screen("ratings?kind={kind}", listOf(navArgument("kind") { type = NavType.StringType; defaultValue = "performer" })) {
                         MenuPage("ratings") { RatingsHubScreen(nav, RKind.of(it.arguments?.getString("kind"))) }

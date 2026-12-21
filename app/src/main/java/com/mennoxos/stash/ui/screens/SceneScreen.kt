@@ -15,6 +15,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistAddCheck
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -143,6 +148,22 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
     val player = StashPlayer(app, source = "player")
     private var loadedId: String? = null
 
+    /** Sleep timer: when it fires the video pauses. [sleepAtEnd] stops after this scene instead. */
+    val sleepAt = MutableStateFlow<Long?>(null)
+    val sleepAtEnd = MutableStateFlow(false)
+    private var sleepJob: kotlinx.coroutines.Job? = null
+
+    fun setSleep(minutes: Int?, endOfScene: Boolean = false) {
+        sleepJob?.cancel()
+        sleepAtEnd.value = endOfScene
+        sleepAt.value = minutes?.let { System.currentTimeMillis() + it * 60_000L }
+        if (minutes != null) sleepJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(minutes * 60_000L)
+            player.pause()
+            sleepAt.value = null
+        }
+    }
+
     fun load(id: String, startAt: Double?) {
         if (loadedId == id) return
         loadedId = id
@@ -151,6 +172,8 @@ class SceneViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val s = c.repo.scene(id) ?: throw IllegalStateException("Scene not found")
                 scene.value = s
+                // Opening a queued scene takes it off the queue.
+                c.queue.remove(s.id)
                 val settings = c.settings.value
                 val start = startAt ?: if (settings.resumePlayback) (s.resume_time ?: 0.0).let { if (s.duration > 0 && it > s.duration - 5) 0.0 else it } else 0.0
                 player.load(s, start, play = settings.autoplay, preferDirect = settings.preferDirect)
@@ -289,7 +312,11 @@ fun SceneScreen(nav: Nav, activity: MainActivity, id: String, startAt: Double?) 
         return
     }
 
-    val next = related.firstOrNull()
+    // What plays when this one ends: your queue first, then a "more with" pick. Not when the
+    // sleep timer is set to stop after this scene.
+    val queued = rememberQueuedScenes()
+    val sleepAtEnd by vm.sleepAtEnd.collectAsStateWithLifecycle()
+    val next = if (sleepAtEnd) null else queued?.firstOrNull { it.id != s.id } ?: related.firstOrNull()
     val playerView: @Composable (Modifier) -> Unit = { m ->
         Box(m) {
             StashVideoPlayer(
@@ -339,6 +366,11 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
     val related by vm.related.collectAsStateWithLifecycle()
     val ps by vm.player.state.collectAsStateWithLifecycle()
     var markerDialog by remember { mutableStateOf(false) }
+    var sleepDialog by remember { mutableStateOf(false) }
+    val queueIds by StashApp.container.queue.ids.collectAsStateWithLifecycle()
+    val sleepAt by vm.sleepAt.collectAsStateWithLifecycle()
+    val sleepAtEnd by vm.sleepAtEnd.collectAsStateWithLifecycle()
+    if (sleepDialog) SleepDialog(on = sleepAt != null || sleepAtEnd, onPick = { m, end -> vm.setSleep(m, end); sleepDialog = false }) { sleepDialog = false }
     var editing by remember { mutableStateOf(false) }
     if (editing) SceneEditSheet(s.id, onSaved = { vm.refresh() }, onDismiss = { editing = false })
     var expanded by remember { mutableStateOf(false) }
@@ -367,11 +399,20 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp).appear(1), horizontalArrangement = Arrangement.SpaceEvenly) {
+            // Scrolls sideways once there are more actions than fit; the last one peeks to say so.
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp).appear(1),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 ActionButton(Icons.Rounded.Favorite, (s.o_counter ?: 0).let { n -> if (n > 0) "$n O" else "Add O" }, tint = c.like, active = (s.o_counter ?: 0) > 0) { vm.addO(true) }
                 ActionButton(Icons.Rounded.CheckCircle, if (s.organized) "Organized" else "Organize", tint = c.good, active = s.organized) { vm.toggleOrganized() }
                 ActionButton(Icons.Rounded.Edit, "Edit") { editing = true }
                 ActionButton(Icons.Rounded.BookmarkAdd, "Marker") { markerDialog = true }
+                val queued = s.id in queueIds
+                ActionButton(if (queued) Icons.Rounded.PlaylistAddCheck else Icons.Rounded.PlaylistAdd, if (queued) "Queued" else "Queue", tint = c.accent, active = queued) {
+                    StashApp.container.queue.toggle(s.id)
+                }
+                ActionButton(Icons.Rounded.Bedtime, sleepLabel(sleepAt, sleepAtEnd), tint = c.accent, active = sleepAt != null || sleepAtEnd) { sleepDialog = true }
                 ActionButton(Icons.Rounded.Bolt, "Shorts") {
                     val p = s.performers.firstOrNull()
                     when {
@@ -386,6 +427,7 @@ private fun SceneDetails(s: Scene, vm: SceneViewModel, nav: Nav) {
                 }
             }
         }
+        item { QueueStrip(s.id, nav, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) }
         item {
             RatingsPanel(
                 RKind.Scene, s.id, s.rating100,
@@ -527,6 +569,31 @@ private fun MarkerDialog(at: Double, onDismiss: () -> Unit, onSave: (String, Str
             }
         },
         confirmButton = { TextButton(onClick = { onSave(title, tags.first()) }, enabled = tags.isNotEmpty()) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun sleepLabel(at: Long?, end: Boolean): String = when {
+    end -> "After this"
+    at != null -> "${((at - System.currentTimeMillis()) / 60_000L + 1).coerceAtLeast(1)} min"
+    else -> "Sleep"
+}
+
+/** Sleep timer choices: pause after a while, or stop when this scene ends (no up next). */
+@Composable
+private fun SleepDialog(on: Boolean, onPick: (Int?, Boolean) -> Unit, onDismiss: () -> Unit) {
+    val c = Matte.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+        title = { Text("Sleep timer", color = c.textStrong) },
+        text = {
+            ChipFlow {
+                listOf(5, 15, 30, 45, 60, 90).forEach { m -> MatteChip("$m min", onClick = { onPick(m, false) }) }
+                MatteChip("End of this scene", onClick = { onPick(null, true) })
+            }
+        },
+        confirmButton = { if (on) TextButton(onClick = { onPick(null, false) }) { Text("Turn off") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

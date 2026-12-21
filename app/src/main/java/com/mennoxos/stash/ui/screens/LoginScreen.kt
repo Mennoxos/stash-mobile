@@ -92,7 +92,8 @@ fun LoginScreen(onDone: () -> Unit) {
                 container.repo.version()
                 container.repo.stats() // needs auth when the server has a login
                 container.prefs.saveServer(cfg)
-                onDone()
+                // Navigation must happen on the main thread, wherever the network call resumed.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone() }
             } catch (e: Exception) {
                 container.client.configure(previous)
                 error = e.message ?: "Couldn't connect"

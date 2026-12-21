@@ -57,6 +57,10 @@ data class AppSettings(
     val redgifsFollowing: String = "",    // comma-separated creator names
     val redgifsSaved: String = "",        // comma-separated gif ids, newest first
     val redgifsHd: Boolean = false,       // stream HD in the feed (downloads are always HD)
+    // home and privacy
+    val homeSections: String = "",        // HomeSections order; a "-" prefix hides one
+    val appLock: Boolean = false,         // ask for the screen lock when opening the app
+    val hideInRecents: Boolean = false,   // blank the app in the recents screen, block screenshots
 )
 
 class Prefs(private val context: Context) {
@@ -97,6 +101,9 @@ class Prefs(private val context: Context) {
         val redgifsFollowing = stringPreferencesKey("redgifs_following")
         val redgifsSaved = stringPreferencesKey("redgifs_saved")
         val redgifsHd = booleanPreferencesKey("redgifs_hd")
+        val homeSections = stringPreferencesKey("home_sections")
+        val appLock = booleanPreferencesKey("app_lock")
+        val hideInRecents = booleanPreferencesKey("hide_in_recents")
     }
 
     val server: Flow<ServerConfig> = context.dataStore.data.map {
@@ -175,6 +182,9 @@ class Prefs(private val context: Context) {
             p[K.redgifsFollowing] = s.redgifsFollowing
             p[K.redgifsSaved] = s.redgifsSaved
             p[K.redgifsHd] = s.redgifsHd
+            p[K.homeSections] = s.homeSections
+            p[K.appLock] = s.appLock
+            p[K.hideInRecents] = s.hideInRecents
         }
     }
 
@@ -214,6 +224,36 @@ class Prefs(private val context: Context) {
             redgifsFollowing = this[K.redgifsFollowing] ?: d.redgifsFollowing,
             redgifsSaved = this[K.redgifsSaved] ?: d.redgifsSaved,
             redgifsHd = this[K.redgifsHd] ?: d.redgifsHd,
+            homeSections = this[K.homeSections] ?: d.homeSections,
+            appLock = this[K.appLock] ?: d.appLock,
+            hideInRecents = this[K.hideInRecents] ?: d.hideInRecents,
         )
     }
+}
+
+/** Rows on Home, in the order you set; any not saved yet (new in an update) go at the end. */
+object HomeSections {
+    val all = listOf(
+        "queue" to "Up next queue",
+        "cont" to "Continue watching",
+        "added" to "Recently added",
+        "fav" to "Favourite performers",
+        "unwatched" to "Not watched yet",
+        "tags" to "Browse by tag",
+        "top" to "Top rated",
+        "played" to "Recently played",
+        "random" to "Random picks",
+    )
+    fun label(key: String) = all.firstOrNull { it.first == key }?.second ?: key
+
+    /** Every section in order, with whether it's shown. */
+    fun parse(saved: String): List<Pair<String, Boolean>> {
+        val known = all.map { it.first }.toSet()
+        val listed = saved.split(',').filter { it.isNotBlank() }
+            .map { if (it.startsWith("-")) it.drop(1) to false else it to true }
+            .filter { it.first in known }.distinctBy { it.first }
+        return listed + all.map { it.first }.filter { k -> listed.none { it.first == k } }.map { it to true }
+    }
+
+    fun format(list: List<Pair<String, Boolean>>) = list.joinToString(",") { (k, on) -> if (on) k else "-$k" }
 }

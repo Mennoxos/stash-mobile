@@ -33,11 +33,13 @@ class AppContainer(app: Application) {
     val heat = com.mennoxos.stash.data.HeatRepository(app, repo)
     val reporter = PlaybackReporter(repo, scope)
     val ratings = com.mennoxos.stash.ratings.RatingsRepository(client, scope)
+    val queue = com.mennoxos.stash.data.WatchQueue(app)
 
     /** The saved server; the client is configured before a value is published, so screens never race it. */
     val server: StateFlow<ServerConfig?> = prefs.server
         .onEach { cfg ->
             client.configure(cfg)
+            queue.useServer(cfg.url)
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 

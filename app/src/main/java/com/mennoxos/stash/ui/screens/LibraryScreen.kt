@@ -26,6 +26,9 @@ import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Person
@@ -73,14 +76,19 @@ private data class Entry(val key: String, val label: String, val icon: ImageVect
  * libraries; coming back to Library shows these at once and refreshes quietly underneath.
  */
 private object StatsCache {
+    var server: String? = null
     var last: LibraryStats? = null
 }
 
 @Composable
 fun LibraryScreen(nav: Nav) {
     val c = Matte.colors
+    // Signed in to another server since: its numbers aren't ours.
+    val server = StashApp.container.server.value?.url
+    if (StatsCache.server != server) { StatsCache.last = null; StatsCache.server = server }
     var stats by remember { mutableStateOf(StatsCache.last) }
     LaunchedEffect(Unit) { runCatching { StashApp.container.repo.stats() }.onSuccess { stats = it; StatsCache.last = it } }
+    val queued by StashApp.container.queue.ids.collectAsStateWithLifecycle()
     val grid = rememberLazyGridState()
     ScrollToTopOnReselect("library") { grid.animateScrollToItem(0) }
     val browse = listOf(
@@ -92,6 +100,8 @@ fun LibraryScreen(nav: Nav) {
         Entry("list/images", "Images", Icons.Rounded.Image, Color(0xFFFF8C5A), { it.image_count }) { nav.list("images") },
         Entry("list/markers", "Markers", Icons.Rounded.Bookmarks, Color(0xFF5AD1E6), { null }) { nav.list("markers") },
         Entry("ratings", "Ratings & VS", Icons.Rounded.EmojiEvents, Color(0xFFFFC24B), { null }) { nav.ratings() },
+        Entry("queue", "Up next", Icons.Rounded.PlaylistPlay, Color(0xFF7BE07B), { queued.size }) { nav.queue() },
+        Entry("insights", "Insights", Icons.Rounded.Insights, Color(0xFFFF7BD5), { null }) { nav.insights() },
     )
     MatteScaffold("Library", large = true) { pad ->
         LazyVerticalGrid(

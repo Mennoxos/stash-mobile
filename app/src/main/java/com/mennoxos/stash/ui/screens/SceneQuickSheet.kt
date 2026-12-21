@@ -12,6 +12,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.PlaylistAddCheck
+import androidx.compose.material.icons.outlined.QueuePlayNext
+import androidx.compose.material.icons.outlined.HistoryToggleOff
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -42,7 +48,7 @@ import com.mennoxos.stash.ui.nav.Nav
 import com.mennoxos.stash.ui.theme.Matte
 import kotlinx.coroutines.launch
 
-/** Long-press on a scene card: rate, O, organized, play from start, jump to people. */
+/** Long-press on a scene card: rate, O, organized, play from start, queue, clear progress, jump to people. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SceneQuickSheet(scene: Scene, nav: Nav, onChanged: (Scene) -> Unit, onDismiss: () -> Unit) {
@@ -72,6 +78,25 @@ fun SceneQuickSheet(scene: Scene, nav: Nav, onChanged: (Scene) -> Unit, onDismis
                 Action(Icons.Outlined.CheckCircle, if (s.organized) "Organized" else "Organize", Modifier.weight(1f), on = s.organized) {
                     val v = !s.organized
                     change(s.copy(organized = v)); scope.launch { runCatching { repo.setOrganized(s.id, v) } }
+                }
+            }
+            val queueIds by StashApp.container.queue.ids.collectAsStateWithLifecycle()
+            val queued = s.id in queueIds
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Action(if (queued) Icons.Outlined.PlaylistAddCheck else Icons.Outlined.PlaylistAdd, if (queued) "Queued" else "Queue", Modifier.weight(1f), on = queued) {
+                    StashApp.container.queue.toggle(s.id)
+                }
+                Action(Icons.Outlined.QueuePlayNext, "Play next", Modifier.weight(1f)) {
+                    StashApp.container.queue.playNext(s.id); onDismiss()
+                }
+                val resume = (s.resume_time ?: 0.0) > 0
+                Action(Icons.Outlined.HistoryToggleOff, if (resume) "Clear progress" else "No progress", Modifier.weight(1f)) {
+                    if (resume) { change(s.copy(resume_time = 0.0)); scope.launch { runCatching { repo.clearResume(s.id) } } }
+                }
+                Action(Icons.Outlined.Bolt, "Shorts", Modifier.weight(1f)) {
+                    onDismiss()
+                    val p = s.performers.firstOrNull()
+                    nav.shorts(if (p != null) com.mennoxos.stash.data.Scope("performer", p.id, p.name) else com.mennoxos.stash.data.Scope())
                 }
             }
             if (s.performers.isNotEmpty() || s.studio != null) {

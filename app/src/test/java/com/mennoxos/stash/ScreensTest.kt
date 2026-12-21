@@ -5,6 +5,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -136,6 +139,11 @@ class ScreensTest {
         waitText("Best part")
         rule.onRoot().captureRoboImage("build/screens/04d-heat-bar.png")
         shot("04-scene")
+        // Queue it from the scene page (the action row scrolls sideways).
+        rule.onNodeWithText("Queue").performScrollTo().performClick(); settle(400)
+        waitText("Queued")
+        assertTrue(StashApp.container.queue.ids.value == listOf("1"))
+        rule.onNodeWithText("Edit").performScrollTo()
         rule.onNodeWithText("Edit").click()
         waitText("Edit scene")
         waitText("Search")
@@ -202,6 +210,17 @@ class ScreensTest {
         shot("07-library")
         organize()
         tab("Library")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Insights")); settle(400)
+        rule.onNodeWithText("Up next").click()
+        waitText("Play all")
+        shot("13-queue")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(800)
+        rule.onNodeWithText("Insights").click()
+        waitText("TIME WATCHED")
+        waitText("Most watched performers")
+        shot("14-insights")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(800)
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Your library")); settle(400)
         // Mid-way through opening a menu tile: the tile grows into the page, the menu sinks back.
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Performers").performClick()
@@ -240,6 +259,13 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Settings").click()
         waitText("Background")
         shot("11-settings")
+        // Two quick taps on the back arrow of a page one level deep: lands on Home, never on a blank screen.
+        // (The leaving page drops out of the semantics tree, so the second tap calls the same click action.)
+        val tapBack = rule.onNodeWithContentDescription("Back").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
+        rule.runOnUiThread { tapBack(); tapBack() }
+        settle(1000)
+        waitText("1 queued")
+        shot("02b-home-queue")
 
         assertTrue(mock.queries.any { "findScenes" in it })
     }
